@@ -34,7 +34,7 @@ ZomVox is listed on [IGDB](https://www.igdb.com/) and [DEAD.ARMY](https://dead.a
 - Procedural shader detail on grass block tops, thicker grassy side bands, and textured dirt faces.
 - Biome-specific cover includes swaying grass, wildflowers, mushrooms, reeds, scrub, stone cairns, cinders and frost crystals. Nearby chunks draw this layer independently of terrain collision.
 - A directional sky with stars, sun and moon follows the day cycle. Tree canopies shade the ground.
-- Visual-only ocean plane around each island so the world reads as an island without generating thousands of extra water blocks.
+- Water changes from shallow shoreline colors to deeper hues with moving ripples, reflections and foam. Swamps have green pools, Tundra lakes stay frozen and volcanic islands retain their hazardous red water. The ocean and Dunes oases remain visual scenery.
 - Sand and mud surfaces slow players and zombies by 15%.
 - Fixed-size chunk generation so the game area stays bounded and performance remains predictable.
 - Player movement is clamped inside the generated world.
@@ -182,7 +182,7 @@ Common tuning options live in `config.js` under `window.ZOMVOX_CONFIG`. Edit tha
 
 ```js
 window.ZOMVOX_CONFIG = {
-  buildVersion: '2026.12.14.8',
+  buildVersion: '2026.12.14.9',
   initialSeed: 729641,
 
   environment: {

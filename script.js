@@ -317,7 +317,7 @@
     'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight',
     'Space', 'ShiftLeft', 'ShiftRight'
   ]);
-  const BUILD_VERSION = configString(CONFIG, 'buildVersion', '2026.12.14.8');
+  const BUILD_VERSION = configString(CONFIG, 'buildVersion', '2026.12.14.9');
   const COMMS_DROP_IN = configString(COMMS_CONFIG, 'dropIn', 'Clear {zombieTotal} infected on {islandName}, then return to the drop zone.');
   const COMMS_EXFIL = configString(COMMS_CONFIG, 'extraction', 'Follow the beacon. Hold the drop zone for {extractionSeconds} seconds.');
   const COMMS_HUNT_COMPLETE = configString(COMMS_CONFIG, 'huntComplete', 'Extraction confirmed. Ready for the next island?');
@@ -2314,6 +2314,7 @@
     waterStyle: gl.getUniformLocation(voxelProgram, 'uWaterStyle')
   };
   const dynamicBuffer = gl.createBuffer();
+  const drawCoast = IslandCoast.renderer(gl, createProgram);
   const weather = createIslandWeather(gl, createProgram, H.roll);
 
   function mat4Perspective(fovy, aspect, near, far) {
@@ -3185,19 +3186,6 @@
     for (const f of boxFaces) pushFace(arr, x, y, z, f, type);
   }
 
-  function pushFlatPlane(arr, x0, y, z0, x1, z1, type) {
-    // Visual-only ocean: two triangles, no block collision or terrain lookup.
-    const verts = [
-      [x0, y, z1, 0, 1, 0, 0, 0, type],
-      [x1, y, z1, 0, 1, 0, 1, 0, type],
-      [x1, y, z0, 0, 1, 0, 1, 1, type],
-      [x0, y, z1, 0, 1, 0, 0, 0, type],
-      [x1, y, z0, 0, 1, 0, 1, 1, type],
-      [x0, y, z0, 0, 1, 0, 0, 1, type]
-    ];
-    for (const v of verts) arr.push(...v);
-  }
-
   function pushBoxY(arr, cx, y, cz, x0, y0, z0, w, h, d, yaw, type) {
     const c = Math.cos(yaw), s = Math.sin(yaw);
     const x1 = x0 + w, y1 = y0 + h, z1 = z0 + d;
@@ -3285,13 +3273,8 @@
     return { buffer, count: data.length / stride };
   }
   function buildOceanMesh() {
-    const ocean = [];
-    if (OCEAN_ENABLED && OCEAN_PADDING > 0) {
-      const min = WORLD_MIN - OCEAN_PADDING;
-      const max = WORLD_MAX + 1 + OCEAN_PADDING;
-      pushFlatPlane(ocean, min, WATER_LEVEL + 0.96, min, max, max, BLOCK.WATER);
-    }
-    return makeMesh(ocean);
+    return makeMesh(IslandCoast.surface(WORLD_MIN, WORLD_MAX, WATER_LEVEL,
+      OCEAN_ENABLED ? OCEAN_PADDING : 0, currentBiome(), getBlock, BLOCK), 4);
   }
   function disposeMesh(mesh) {
     if (mesh && mesh.buffer) gl.deleteBuffer(mesh.buffer);
@@ -3402,6 +3385,8 @@
     const x0 = cx * CHUNK_SIZE, z0 = cz * CHUNK_SIZE;
     for (let x = x0; x < x0 + CHUNK_SIZE; x++) {
       for (let z = z0; z < z0 + CHUNK_SIZE; z++) {
+        IslandCoast.dress(detail, x, z, WATER_LEVEL, WORLD_MIN, WORLD_MAX,
+          OCEAN_ENABLED && OCEAN_PADDING > 0, biome, getBlock, BLOCK, seededHash, pushBox);
         for (let y = 0; y <= MAX_Y + 26; y++) {
           const type = getBlock(x, y, z);
           // The seats and baggage use solid cells but have open, custom meshes.
@@ -3413,6 +3398,8 @@
             // Draw the supporting face under roots even when the model tapers.
             if (neighborHidesFace(type, nt) &&
                 !customMeshCells[blockIndex(x + f.n[0], y + f.n[1], z + f.n[2])]) continue;
+            // The continuous surface replaces only top faces at the waterline.
+            if (y === WATER_LEVEL && f.n[1] === 1 && (type === BLOCK.WATER || type === BLOCK.ICE)) continue;
             if (f.n[1] === 1 && !nt && isAutoStepSurface(type)) {
               // Pack occlusion into the fractional part of the material ID.
               const shade = groundShade(x, y, z);
@@ -5687,8 +5674,10 @@ function currentWaterIsDangerous() {
 
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    drawCoast(meshes.ocean, mvp, e, sky, horizon, sunAngle, dayAmount, time,
+      currentBiome(), getWaterStyleForBiome(), GAME_OPTIONS.fog, WORLD_MIN, WORLD_MAX);
+    gl.useProgram(voxelProgram);
     gl.depthMask(false);
-    drawMesh(meshes.ocean);
     drawWorldMeshes('water');
     weather.draw(mvp, e, touchMode);
     gl.depthMask(true);

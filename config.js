@@ -17,7 +17,7 @@ window.ZOMVOX_CONFIG = {
     Bump this when you make visible changes so you can tell the browser
     loaded the newest version.
   */
-  buildVersion: '2026.12.14.8',
+  buildVersion: '2026.12.14.9',
 
   /*
     Seed used for deterministic world generation.
@@ -100,7 +100,7 @@ window.ZOMVOX_CONFIG = {
     waterLevel: 5,
 
     /*
-      Draws one visual-only ocean plane around the island.
+      Draws the visual ocean around the island and in low Dunes basins.
 
       This is not generated as blocks, so it should be much cheaper than
       filling the outer edge with water cubes.
