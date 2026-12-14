@@ -14,7 +14,7 @@ The game runs directly in the browser with WebGL. There is no build step, packag
 
 Open `index.html` in a modern browser with WebGL enabled.
 
-Desktop play uses mouse and keyboard. Mobile play is designed for landscape orientation and uses touch controls. The mobile menu requests fullscreen when the Fullscreen setting is enabled and the player presses Play.
+Desktop play uses mouse and keyboard. Mobile touch controls work in portrait and landscape. The mobile menu requests fullscreen when the Fullscreen setting is enabled and the player presses Play.
 
 ## Discovery
 
@@ -23,7 +23,7 @@ ZomVox is listed on [IGDB](https://www.igdb.com/) and [DEAD.ARMY](https://dead.a
 ## Current Features
 
 - Static browser game with split frontend files: `index.html`, `styles.css`, `config.js`, `sound.js`, and `script.js`.
-- Progressive Web App manifest, service worker, rotate-screen install choice, install/open-app hint, and landscape launch request for supported mobile browsers.
+- Progressive Web App manifest, service worker, main menu install option and install/open-app hint for supported mobile browsers.
 - Branded ZomVox splash screen using `assets/zomvox-splash.png`.
 - Splash screen build label using `BUILD_VERSION` plus the deployed document timestamp.
 - Favicon assets for browser tabs and installed shortcuts.
@@ -50,7 +50,7 @@ ZomVox is listed on [IGDB](https://www.igdb.com/) and [DEAD.ARMY](https://dead.a
 - Glowing eyes and raised arms signal attacks. Step out of reach to dodge a bite. Spitters launch visible bile that stops on solid terrain.
 - Three toxic waste barrels per island vent green particles and explode like C4 when shot, clearing infected inside the blast radius.
 - Tundra islands include snow-capped pine trees.
-- Mobile-only landscape gate.
+- Responsive touch controls and camera framing in both orientations.
 - Mobile joystick movement plus separate shoot and C4 controls.
 - Main menu settings for ammo HUD, controls, sound, ambient audio, and fullscreen.
 - Day/night lighting with code-based mode options.
@@ -99,7 +99,7 @@ flowchart TD
 
 ## Mobile Controls
 
-Mobile is intended for landscape play.
+Start a hunt in either portrait or landscape. You can rotate mid-hunt without pausing or losing progress. Lift your thumbs and touch the controls in their new positions to continue moving.
 
 - Left joystick: move
 - Swipe open play area: aim
@@ -126,7 +126,7 @@ Common tuning options live in `config.js` under `window.ZOMVOX_CONFIG`. Edit tha
 
 ```js
 window.ZOMVOX_CONFIG = {
-  buildVersion: '2026.12.14.2',
+  buildVersion: '2026.12.14.3',
   initialSeed: 729641,
 
   environment: {
@@ -304,7 +304,7 @@ Mission command lines are visual radio comms toasts in the HUD instead of browse
 - `index.html`: document structure, menu, settings, overlays, HUD containers, mobile controls, and script/style references.
 - `config.js`: future-dev friendly tuning values for environment, world, player, weapon, enemies, pickups, timers, seed, and build version.
 - `analytics.js`: safe Google Analytics event bridge for SPA gameplay events; it no-ops when `gtag` is blocked or unavailable.
-- `manifest.webmanifest`: install metadata, app icons, fullscreen display, and landscape orientation request.
+- `manifest.webmanifest`: install metadata, app icons, fullscreen display, and support for both screen orientations.
 - `sw.js`: lightweight service worker for app shell caching and home-screen launch reliability.
 - `sound.js`: tiny compatibility loader that keeps the old script entry point while loading the split audio engine in order.
 - `audio/`: pure procedural Web Audio effects split by responsibility: config/RNG, DSP helpers, weapons, foley/UI, formant voices, mixer/runtime routing, ambience, and cue dispatch.

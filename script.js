@@ -24,7 +24,7 @@
   const settingsGear = $('settingsGear');
   const settingsModal = $('settingsModal');
   const settingsClose = $('settingsClose');
-  const portraitInstallCallout = $('portraitInstallCallout');
+  const installApp = $('installApp');
   const toast = $('toast');
   const muzzleFx = $('muzzleFx');
   const crosshairFlash = $('crosshairFlash');
@@ -300,7 +300,6 @@
   let locked = false;
   let desktopPaused = false;
   let touchMode = matchMedia('(pointer: coarse)').matches;
-  const portraitQuery = matchMedia('(orientation: portrait)');
   let keys = Object.create(null);
   const touchInput = { moveX: 0, moveY: 0, jump: false, lookId: null, lookX: 0, lookY: 0, stickId: null };
   const HELD_GAMEPLAY_KEYS = new Set([
@@ -308,7 +307,7 @@
     'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight',
     'Space', 'ShiftLeft', 'ShiftRight'
   ]);
-  const BUILD_VERSION = configString(CONFIG, 'buildVersion', '2026.12.14.2');
+  const BUILD_VERSION = configString(CONFIG, 'buildVersion', '2026.12.14.3');
   const COMMS_DROP_IN = configString(COMMS_CONFIG, 'dropIn', 'Clear {zombieTotal} infected on {islandName}, then return to the drop zone.');
   const COMMS_EXFIL = configString(COMMS_CONFIG, 'extraction', 'Follow the beacon. Hold the drop zone for {extractionSeconds} seconds.');
   const COMMS_HUNT_COMPLETE = configString(COMMS_CONFIG, 'huntComplete', 'Extraction confirmed. Ready for the next island?');
@@ -1422,30 +1421,6 @@
       !worldRebuildState.active && !extractionState.active && !mission.huntDecisionActive && !deathState.active;
   }
 
-  function shouldPauseForPortrait() {
-    const mobileLike = touchMode || matchMedia('(pointer: coarse)').matches;
-    return mobileLike &&
-      portraitQuery.matches &&
-      menu.style.display === 'none' &&
-      splash.style.display === 'none' &&
-      !worldRebuildState.active &&
-      !extractionState.active &&
-      !mission.huntDecisionActive &&
-      !deathState.active &&
-      !isBriefingOpen() &&
-      !isUpgradeOpen();
-  }
-
-  function updatePortraitPauseState() {
-    const paused = shouldPauseForPortrait();
-    document.body.classList.toggle('portrait-paused', paused);
-    if (paused) {
-      clearMovementInput();
-      touchInput.lookId = null;
-    }
-    return paused;
-  }
-
   function isBriefingOpen() {
     return mission.briefingActive;
   }
@@ -1671,7 +1646,7 @@
     const target = document.documentElement;
     try {
       if (target.requestFullscreen) await target.requestFullscreen({ navigationUI: 'hide' });
-      else if (canvas.webkitRequestFullscreen) canvas.webkitRequestFullscreen();
+      else if (target.webkitRequestFullscreen) target.webkitRequestFullscreen();
     } catch (_) {}
   }
 
@@ -1695,9 +1670,9 @@
     } catch (_) {}
   }
 
-  function updatePortraitInstall() {
-    if (!portraitInstallCallout) return;
-    portraitInstallCallout.hidden = !canOfferInstallChoice() || !deferredInstallPrompt;
+  function updateInstallButton() {
+    if (!installApp) return;
+    installApp.hidden = !canOfferInstallChoice() || !deferredInstallPrompt;
   }
 
   async function installZomVox() {
@@ -1719,7 +1694,7 @@
     trackGameEvent('install_prompt_result', {
       outcome: choice?.outcome || 'dismissed'
     });
-    updatePortraitInstall();
+    updateInstallButton();
   }
 
   function showPwaUpdatePrompt() {
@@ -1756,18 +1731,18 @@
     window.addEventListener('beforeinstallprompt', event => {
       event.preventDefault();
       deferredInstallPrompt = event;
-      updatePortraitInstall();
+      updateInstallButton();
       trackGameEvent('install_prompt_available');
     });
     window.addEventListener('appinstalled', () => {
       markInstalledOnce();
       deferredInstallPrompt = null;
-      updatePortraitInstall();
+      updateInstallButton();
       showToast('Installed. Open ZomVox from your home screen for app mode.');
       trackGameEvent('pwa_installed');
     });
     if (isStandaloneApp()) markInstalledOnce();
-    updatePortraitInstall();
+    updateInstallButton();
   }
 
   function initSettings() {
@@ -1783,6 +1758,13 @@
     const w = Math.floor(innerWidth * dpr);
     const h = Math.floor(innerHeight * dpr);
     if (canvas.width !== w || canvas.height !== h) {
+      // Discard touches anchored to the old layout without interrupting the hunt.
+      if (touchMode && (canvas.width < canvas.height) !== (w < h)) {
+        resetStick();
+        touchInput.lookId = null;
+        touchShoot.classList.remove('active');
+        touchC4.classList.remove('active');
+      }
       canvas.width = w;
       canvas.height = h;
       gl.viewport(0, 0, w, h);
@@ -1812,10 +1794,10 @@
   const skyProgram = createProgram(`
     attribute vec2 aCorner;
     uniform mat4 uView;
-    uniform float uAspect;
+    uniform vec2 uRayScale;
     varying vec3 vRay;
     void main() {
-      vRay = (vec4(aCorner * vec2(uAspect, 1.0), -1.73205, 0.0) * uView).xyz;
+      vRay = (vec4(aCorner * uRayScale, -1.0, 0.0) * uView).xyz;
       gl_Position = vec4(aCorner, 0.0, 1.0);
     }
   `, `
@@ -1846,21 +1828,21 @@
   `);
   const skyCorner = gl.getAttribLocation(skyProgram, 'aCorner');
   const skyView = gl.getUniformLocation(skyProgram, 'uView');
-  const skyAspect = gl.getUniformLocation(skyProgram, 'uAspect');
+  const skyRayScale = gl.getUniformLocation(skyProgram, 'uRayScale');
   const skyHorizon = gl.getUniformLocation(skyProgram, 'uHorizon');
   const skyZenith = gl.getUniformLocation(skyProgram, 'uSky');
   const skySun = gl.getUniformLocation(skyProgram, 'uSun');
   const skyDay = gl.getUniformLocation(skyProgram, 'uDay');
   const skyTriangle = makeMesh([-1, -1, 3, -1, -1, 3], 2);
 
-  function drawSky(view, aspect, sky, horizon, angle) {
+  function drawSky(view, proj, sky, horizon, angle) {
     gl.disable(gl.DEPTH_TEST);
     gl.useProgram(skyProgram);
     gl.bindBuffer(gl.ARRAY_BUFFER, skyTriangle.buffer);
     gl.enableVertexAttribArray(skyCorner);
     gl.vertexAttribPointer(skyCorner, 2, gl.FLOAT, false, 0, 0);
     gl.uniformMatrix4fv(skyView, false, view);
-    gl.uniform1f(skyAspect, aspect);
+    gl.uniform2f(skyRayScale, 1 / proj[0], 1 / proj[5]);
     gl.uniform3fv(skyZenith, sky);
     gl.uniform3fv(skyHorizon, horizon);
     gl.uniform3f(skySun, Math.cos(angle) * .6, Math.sin(angle) * .8, -0.8 * Math.cos(angle) + .6 * Math.sin(angle));
@@ -4714,7 +4696,7 @@
   }
 
   function updateExfilHud() {
-    const active = mission.phase === PHASE_EXFIL && !mission.completed && isGameLive() && !shouldPauseForPortrait();
+    const active = mission.phase === PHASE_EXFIL && !mission.completed && isGameLive();
     exfilHud.hidden = !active;
     if (!active) return;
     const zone = mission.landingZone;
@@ -4811,10 +4793,6 @@
     updateCommandBanner(dt);
     updateReticleTargeting();
     updateStreakHud(dt);
-    if (updatePortraitPauseState()) {
-      updateHud();
-      return;
-    }
     if (worldRebuildState.active) {
       updateWorldRebuild(dt);
       updateHud();
@@ -5252,13 +5230,15 @@ function currentWaterIsDangerous() {
     gl.disable(gl.CULL_FACE);
 
     const aspect = canvas.width / canvas.height;
-    const proj = mat4Perspective(Math.PI / 3, aspect, 0.06, 170);
+    // Keep 60 degrees on the short axis and limit distortion on very tall phones.
+    const verticalFov = Math.min(1.8, 2 * Math.atan(Math.tan(Math.PI / 6) / Math.min(1, aspect)));
+    const proj = mat4Perspective(verticalFov, aspect, 0.06, 170);
     const e = renderEyePos();
     const d = renderLookDir();
     const view = mat4LookAt(e, [e[0] + d[0], e[1] + d[1], e[2] + d[2]], [0, 1, 0]);
     const mvp = mat4Mul(proj, view);
 
-    drawSky(view, aspect, sky, horizon, sunAngle);
+    drawSky(view, proj, sky, horizon, sunAngle);
     gl.useProgram(voxelProgram);
     gl.uniformMatrix4fv(loc.mvp, false, mvp);
     gl.uniform3f(loc.cam, e[0], e[1], e[2]);
@@ -5551,7 +5531,7 @@ function currentWaterIsDangerous() {
   if (settingsModal) settingsModal.addEventListener('click', event => {
     if (event.target === settingsModal) closeSettingsModal();
   });
-  if (portraitInstallCallout) portraitInstallCallout.addEventListener('click', installZomVox);
+  if (installApp) installApp.addEventListener('click', installZomVox);
   if (updateReload) updateReload.addEventListener('click', reloadForPwaUpdate);
   briefingOk.addEventListener('click', acknowledgeObjectiveBriefing);
   if (briefingShareButton) briefingShareButton.addEventListener('click', () => shareRunFromButton(briefingShareButton));

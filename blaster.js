@@ -153,7 +153,12 @@ window.createVoxelBlaster = function createVoxelBlaster(gl, { createProgram, pus
     const bob = Math.cos(time * 20) * walk + Math.sin(time * 2.2) * .48;
     const aspect = gl.drawingBufferWidth / gl.drawingBufferHeight;
     const proj = mat4Perspective(1.01, aspect, 1, 200);
-    const x = Math.min(36, aspect * 20) - tilt * 9 + sway * 1.15;
+    // Fit the view model to the shorter side and anchor it to the bottom edge.
+    const framing = Math.min(1, aspect);
+    proj[0] *= framing;
+    proj[5] *= framing;
+    proj[9] = 1 - framing;
+    const x = Math.min(36, aspect * 20) - (1 - framing) * 10 - tilt * 9 + sway * 1.15;
     const y = (mobile ? -30 : -28) + bob * .82 + kick * 2 + tilt * 3;
     const model = transform(x, y, -81 + kick * 6,
       .065 + kick * .14, .115 + tilt * .53, -.04 - tilt * .35 + sway * .025);
@@ -162,7 +167,7 @@ window.createVoxelBlaster = function createVoxelBlaster(gl, { createProgram, pus
     // Project the same animated point for the screen-space burst.
     const depth = 56 * model[10] - model[14];
     tip.x = innerWidth * (.5 + .5 * proj[0] * (model[12] - 56 * model[8]) / depth);
-    tip.y = innerHeight * (.5 - .5 * proj[5] * (model[13] - 56 * model[9]) / depth);
+    tip.y = innerHeight * (.5 * (1 + proj[9]) - .5 * proj[5] * (model[13] - 56 * model[9]) / depth);
 
     gl.clear(gl.DEPTH_BUFFER_BIT);
     gl.useProgram(program);
