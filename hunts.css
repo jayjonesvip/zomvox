@@ -158,3 +158,49 @@ body:has(.hasReport) :is(#toast,#mobileControls,#popFeed) { visibility: hidden; 
 @media (max-height: 260px) {
   #mainMenuCard .menuTagline, #mainMenuCard h1 { display: none; }
 }
+
+/* Career progress and optional feedback. */
+#recordsButton { display: flex; align-items: center; justify-content: center; gap: 10px; }
+#menuRank { color: var(--tactical-green); padding-right: 10px; border-right: 1px solid #ffffff44; }
+#careerRank, #xpReward {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 5px;
+  align-items: center;
+  padding: 10px 12px;
+  font-size: 12px;
+  background: #84f67e0c;
+  border-left: 2px solid var(--tactical-green);
+  text-align: left;
+}
+#careerRank { margin-bottom: 10px; }
+#rankName, #earnedXP { font-size: 14px; color: var(--tactical-green); }
+#careerRank span, #xpReward span { text-align: right; }
+#rankDetail, #chainMessage { grid-column: 1 / -1; color: #d7e4df; }
+#xpReward { margin-top: 10px; }
+#rankMeter, #earnedMeter { grid-column: 1 / -1; width: 100%; height: 5px; accent-color: var(--tactical-green); }
+#hapticsOption[hidden] { display: none; }
+.settingsCard { max-height: calc(100dvh - 24px); overflow-y: auto; touch-action: pan-y; }
+@media (max-width: 480px) {
+  .menuTools { flex-wrap: wrap; gap: 5px; }
+  .menuTools #recordsButton { flex: 1 0 100%; }
+  #xpReward { font-size: 11px; }
+}
+@media (max-height: 540px) {
+  #xpReward { margin-top: 5px; padding: 3px 6px; font-size: 11px; gap: 2px; }
+  #earnedXP { font-size: 12px; }
+  #earnedMeter { height: 3px; }
+  #mainMenuCard .menuTools { flex-wrap: nowrap; }
+  #mainMenuCard #recordsButton { flex: initial; }
+  #settingsModal .settingsPanel { grid-template-columns: repeat(3,minmax(0,1fr)); }
+  #settingsModal .setting { padding: 4px; gap: 3px; font-size: 10px; }
+}
+@media (max-height: 380px) {
+  .hasReport .reportTools button { min-height: 32px; }
+  #huntDecisionOverlay.hasReport .huntDecisionCard { padding-block: 5px; }
+}
+
+.hasReport.canBank #huntDecline { color: #ffe5af; border-color: #ebbb5faa; }
+@media (max-width: 355px) {
+  .hasReport :is(#huntAccept,#huntDecline) { font-size: 11px; letter-spacing: 0; }
+}

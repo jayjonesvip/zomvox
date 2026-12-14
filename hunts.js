@@ -85,6 +85,10 @@ const ZomVoxHunts = (() => {
       'bestAccuracy','bestScore','winStreak','bestWins','crates','perfect','bestDaily']) {
       record[key] = count(raw?.[key]);
     }
+    // Older saves contain totals but no historical grades. Credit the guaranteed points.
+    record.xp = raw?.xp == null ? 2 * record.kills + 5 * record.crates + 40 * record.wins : count(raw.xp);
+    record.bestChain = count(raw?.bestChain);
+    record.pendingXP = count(raw?.pendingXP);
     for (const biome of biomes) record.islands[biome] = best(raw?.islands?.[biome]);
     for (const [day, value] of Object.entries(raw?.days || {})) {
       if (/^\d+$/.test(day) && count(value?.wins)) record.days[day] = best(value);
@@ -99,8 +103,48 @@ const ZomVoxHunts = (() => {
     return length;
   }
 
-  function saveResult(record, result) {
-    const r = result;
+  const ranks = ['Rookie', 'Scout', 'Tracker', 'Ranger', 'Veteran', 'Vanguard', 'Elite', 'Legend'];
+  function rank(xp) {
+    // First promotion at 200 XP, then 100 more per level. Legends keep leveling.
+    const index = Math.floor((Math.sqrt(9 + .08 * xp) - 3) / 2);
+    const floor = 50 * index * (index + 3);
+    const span = 200 + 100 * index;
+    return { level: index + 1, name: ranks[Math.min(index, ranks.length - 1)],
+      progress: (xp - floor) / span, remaining: floor + span - xp };
+  }
+
+  const multiplier = length => 1 + Math.min(4, length) / 4;
+
+  // Only unclaimed bonus XP travels to the next regular hunt.
+  function bank(record) {
+    const bonus = record.pendingXP;
+    record.xp += bonus;
+    record.pendingXP = 0;
+    return bonus;
+  }
+
+  function continueChain(record, length) {
+    const carry = { length, bonus: record.pendingXP };
+    record.pendingXP = 0;
+    return carry;
+  }
+
+  function award(record, r, carry) {
+    const daily = r.day !== null;
+    const firstDaily = daily && r.won && !record.days[r.day];
+    const base = r.kills * 2 + r.crates * 5 + r.score + (firstDaily ? 50 : 0);
+    const length = r.won && !daily ? (carry?.length || 0) + 1 : 0;
+    const bonus = length ? Math.round(base * (multiplier(length) - 1)) : 0;
+    const previous = rank(record.xp);
+    record.xp += base;
+    record.bestChain = Math.max(record.bestChain, length);
+    record.pendingXP = length ? bonus + (carry?.bonus || 0) : 0;
+    return { base, length, bonus, firstDaily, lost: r.won ? 0 : carry?.bonus || 0,
+      promoted: previous.level < rank(record.xp).level };
+  }
+
+  function saveResult(record, r, carry = null) {
+    const rewards = award(record, r, carry);
     const island = record.islands[r.biome];
     record.runs++;
     island.visited = true;
@@ -110,7 +154,7 @@ const ZomVoxHunts = (() => {
     record.bestWins = Math.max(record.bestWins, record.winStreak);
     if (r.relic) island.relic = true;
     const news = [];
-    if (!r.won) return news;
+    if (!r.won) return { news, rewards };
     record.wins++;
     if (r.badges.includes('Perfect run')) record.perfect++;
     if (r.day !== null) {
@@ -133,9 +177,9 @@ const ZomVoxHunts = (() => {
     record.bestTime = record.bestTime ? Math.min(record.bestTime, r.seconds) : r.seconds;
     record.bestScore = Math.max(record.bestScore, r.score);
     record.bestAccuracy = Math.max(record.bestAccuracy, r.accuracy);
-    return news;
+    return { news, rewards };
   }
 
-  return { DAY, dayAt, dateLabel, biomes, tiers, daily, loot, roll, start, gradeOf, evaluate, load, streak, saveResult };
+  return { DAY, dayAt, dateLabel, biomes, tiers, daily, loot, roll, start, gradeOf, evaluate, load, streak, saveResult, rank, multiplier, bank, continueChain };
 })();
 if (typeof module !== 'undefined') module.exports = ZomVoxHunts;
