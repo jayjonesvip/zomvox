@@ -1,0 +1,161 @@
+// Visual parts only. All dimensions below are local to the existing two-block
+// rig. Movement, attack timing and collision live in the simulation.
+function drawInfected(box, pose) {
+  const { kind, skin, eye, seed, distance, swing, left, right, bend, warning,
+    winding, attack, mouthOpen, time } = pose;
+  const brute = kind === 'brute', grey = kind === 'grey', runner = kind === 'speedy';
+  const toxic = kind === 'spitter';
+  const near = distance < 9, mid = distance < 22;
+  const cloth = brute ? 98 : grey ? 99 : runner ? 101 : toxic ? 47 : seed < .34 ? 96 : seed < .69 ? 97 : 100;
+  const trim = brute ? 13 : grey ? 35 : runner ? 43 : toxic ? 23 : 103;
+  const dark = 99, hair = 102;
+  const shoulders = brute ? .56 : .44;
+  const sides = [-1,1];
+
+  // Split sleeves, forearms and fingers follow the existing shoulder/elbow arcs.
+  for (const side of sides) {
+    const leg = side*swing;
+    box(side*.15, .04, 0, .255,.54,.285, dark, leg,.53,0);
+    if (mid) {
+      box(side*.15, 0,-.046, .27,.16,.39, 27, leg,.53,0);
+      if (near) box(side*.15, .21,-.14, .19,.12,.04, side === 1 ? 98 : cloth, leg,.53,0);
+    }
+    const pitch = (side < 0 ? left : right) + side*.16*attack;
+    const armX = side * shoulders;
+    const width = brute ? .29 : .214;
+    box(armX,.71,-.02,width,.50,width,cloth,pitch,1.18,-.02);
+    if (mid) {
+      box(armX,.73,-.02,width+.02,.084,width+.02,runner ? trim : cloth+.26,pitch,1.18,-.02);
+    }
+    const y = 1.18 - .47*Math.cos(pitch), z = -.02 - .47*Math.sin(pitch);
+    const forearm = pitch+bend;
+    box(armX,y-.42,z,width*.91,.45,width*.91,skin,forearm,y,z);
+    if (near) {
+      box(armX,y-.28,z,width,.105,width,side > 0 ? 103 : skin+.28,forearm,y,z);
+      box(armX-side*width*.49,y-.43,z-.02,.078,.13,.095,skin+.08,forearm,y,z);
+      for (let i=-1; i<=1; i++) {
+        const length = i === 0 ? .128 : .09;
+        const palmY = y-.39*Math.cos(forearm), palmZ = z-.39*Math.sin(forearm);
+        box(armX+i*width*.32,palmY-length,palmZ,width*.26,length,.109,skin+.14,forearm-.28,palmY,palmZ);
+      }
+    }
+  }
+  box(0,.5,0,.68,.81,.47,cloth);
+  box(0,.49,0,.7,.116,.49,dark);
+  if (mid) {
+    box(0,.51,-.258,.148,.082,.065,103);
+    box(0,.81,-.239,.21,.43,.04,cloth+.38);
+    for (const side of sides) {
+      box(side*.167,1.08,-.244,.14,.166,.061,cloth+.19);
+      box(side*.24,.63,-.241,.135,side < 0 ? .27 : .15,.035,cloth+.21);
+      if (near) box(side*.26,.48,-.227,.105,side === 1 ? .17 : .09,.054,cloth+.12);
+    }
+    if (near) {
+      box(.213,.97,-.258,.148,.047,.036,trim);
+      box(-.18,.95,-.26,.12,.036,.023,skin);
+      box(-.12,.90,-.26,.106,.034,.023,skin+.17);
+      box(-.18,.75,.231,.115,.34,.028,cloth+.17);
+    }
+  }
+
+  // A hinged jaw, asymmetric brow and layered sockets keep the face readable
+  // while the arms rise. The original eye colors still signal windups.
+  const lean = .09*warning - .18*attack - (runner ? .12 : 0);
+  const head = (x,y,z,w,h,d,m) => box(x,y,z+lean,w,h,d,m);
+  head(0,1.295,0,.814,.7,.684,skin);
+  const jaw = mouthOpen ? .18 + .012*Math.sin(time*18) : .087;
+  head(0,1.49-jaw,-.357,.46,jaw,.064,39);
+  head(0,1.41-jaw,-.085,.61,.094,.592,skin+.13);
+  if (!mid) head(0,1.553,-.359,.695,.205,.05,39);
+  for (const side of sides) {
+    const x = side*.192;
+    if (mid) {
+      head(x,1.54,-.355,.30,.226,.061,39);
+      head(x+side*.039,1.736,-.365,.268,.081,.094,skin+.24);
+      head(x-side*.093,1.697,-.395,.115,.077,.075,skin+.15);
+      head(side*.316,1.407,-.349,.15,.124,.096,skin+.10);
+      head(side*.409,1.50,0,.082,.157,.18,skin+.27);
+    }
+    const h = winding ? .161 : .112;
+    head(x,1.585,-.396,.155,h,.051,eye);
+    if (near && eye !== 21) head(x-side*.017,1.604,-.426,.063,h*.69,.027,winding ? 16 : 104);
+    if (near) {
+      head(side*.131,1.44,-.39,.074,.061,.05,40);
+      head(side*.183,1.477-jaw,-.393,.057,.05,.046,40);
+      head(side*.387,1.735,.078,.06,.11,.163,skin+.18);
+    }
+  }
+  if (mid) {
+    head(0,1.506,-.389,.106,.108,.116,skin+.29);
+    head(-.034,1.427,-.402,.083,.073,.042,40);
+    if (mouthOpen) head(.022,1.478-jaw,-.384,.154,.041,.045,toxic ? 23 : 105);
+    if (near) {
+      head(.303,1.813,-.34,.056,.116,.028,skin+.31);
+      head(.248,1.858,-.345,.059,.055,.028,skin+.24);
+      head(-.32,1.356,-.344,.052,.073,.03,skin+.34);
+    }
+  }
+
+  if (brute) {
+    head(0,1.782,0,.914,.196,.79,98);
+    head(0,1.91,0,.73,.143,.64,dark);
+    for (const s of sides) {
+      box(s*.54,1.028,0,.392,.379,.62,98);
+      box(s*.54,1.235,0,.405,.084,.637,13);
+      if (mid) {
+        head(s*.34,1.82,-.4,.063,.068,.04,103);
+        box(s*.54,1.109,-.316,.19,.06,.042,dark);
+      }
+    }
+    box(0,.71,-.275,.54,.393,.095,98);
+    if (mid) for (let i=0;i<3;i++) box(0,.76+i*.1,-.33,.382,.048,.032,dark);
+  } else if (toxic) {
+    for (const s of sides) {
+      head(s*.418,1.29,-.26,.171,.244,.327,47);
+      head(s*.422,1.337,-.417,.10,.14,.072,23);
+      if (mid) {
+        head(s*.372,1.86,.135,.18,.213,.218,47);
+        head(s*.381,2.008,.14,.109,.107,.127,23);
+        head(s*.264,1.945,-.133,.112,.113,.136,47);
+        box(s*.281,.78,.241,.174,.368,.132,23);
+      }
+    }
+    box(0,.86,-.292,.311,.311,.12,23);
+    if (near) head(.079,1.201,-.394,.043,.179,.038,23);
+    if (winding) {
+      const size = .09+warning*.21;
+      head(0,1.4-size/2,-.42-size*.5,size,size,size,23);
+    }
+  } else if (runner) {
+    head(0,1.958,.025,.183,.185,.632,43);
+    head(0,2.141,.09,.164,.102,.279,43);
+    box(0,1.05,0,.72,.094,.55,43);
+    if (mid) {
+      head(0,1.87,-.312,.121,.187,.099,43);
+      box(.245,.79,.282,.127,.38,.139,101);
+      box(-.245,.84,.285,.127,.344,.143,101);
+    }
+  } else if (grey) {
+    head(0,1.798,0,.93,.235,.817,dark);
+    head(0,1.765,-.382,.96,.082,.183,98);
+    head(0,1.965,0,.69,.113,.647,98);
+    for (const s of sides) head(s*.42,1.331,.04,.122,.498,.577,dark);
+    box(0,1.174,0,.779,.13,.642,98);
+    if (mid) {
+      head(0,1.843,-.413,.154,.13,.037,103);
+      box(0,.65,-.266,.071,.487,.052,35);
+      for (const s of sides) box(s*.219,.652,-.267,.18,.25,.138,98);
+    }
+  } else {
+    const flip = seed > .5 ? -1 : 1;
+    head(-flip*.10,1.922,.005,.676,.11,.731,hair);
+    if (mid) {
+      head(-flip*.333,1.786,.004,.173,.192,.732,hair);
+      head(flip*.235,1.833,.214,.377,.158,.323,hair);
+      head(-flip*.137,1.859,-.332,.133,.089,.086,hair);
+      head(-flip*.212,2.01,.021,.263,.075,.539,hair);
+      if (seed > .39) head(flip*.097,1.966,-.129,.282,.093,.353,hair);
+    }
+  }
+}
+if (typeof module !== 'undefined') module.exports = drawInfected;

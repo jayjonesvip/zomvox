@@ -317,7 +317,7 @@
     'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight',
     'Space', 'ShiftLeft', 'ShiftRight'
   ]);
-  const BUILD_VERSION = configString(CONFIG, 'buildVersion', '2026.12.14.9');
+  const BUILD_VERSION = configString(CONFIG, 'buildVersion', '2026.12.14.10');
   const COMMS_DROP_IN = configString(COMMS_CONFIG, 'dropIn', 'Clear {zombieTotal} infected on {islandName}, then return to the drop zone.');
   const COMMS_EXFIL = configString(COMMS_CONFIG, 'extraction', 'Follow the beacon. Hold the drop zone for {extractionSeconds} seconds.');
   const COMMS_HUNT_COMPLETE = configString(COMMS_CONFIG, 'huntComplete', 'Extraction confirmed. Ready for the next island?');
@@ -1898,68 +1898,7 @@
     return p;
   }
 
-  // Reconstruct a world-space ray for each sky pixel so the sun and stars
-  // follow the day cycle and stay fixed when the camera turns.
-  const skyProgram = createProgram(`
-    attribute vec2 aCorner;
-    uniform mat4 uView;
-    uniform vec2 uRayScale;
-    varying vec3 vRay;
-    void main() {
-      vRay = (vec4(aCorner * uRayScale, -1.0, 0.0) * uView).xyz;
-      gl_Position = vec4(aCorner, 0.0, 1.0);
-    }
-  `, `
-    precision highp float;
-    varying vec3 vRay;
-    uniform vec3 uHorizon;
-    uniform vec3 uSky;
-    uniform vec3 uSun;
-    uniform float uDay;
-    void main() {
-      vec3 ray = normalize(vRay);
-      vec3 color = mix(uHorizon, uSky, smoothstep(-0.08, 0.64, ray.y));
-      vec3 body = normalize(uSun.y < -0.08 ? -uSun : uSun);
-      vec3 glow = uSun.y < -0.08 ? vec3(0.35,0.49,0.68) : vec3(1.0,0.63,0.25);
-      float alignment = max(dot(ray, body), 0.0);
-      color += glow * (0.24 * pow(alignment, 14.0) + 0.45 * pow(alignment, 140.0));
-      vec2 delta = vec2(ray.y - body.y, ray.x * body.z - ray.z * body.x);
-      if (alignment > 0.99 && max(abs(delta.x), abs(delta.y)) < 0.047) {
-        color = glow * 0.48 + 0.72;
-      }
-      if (uDay < 0.42 && ray.y > 0.03) {
-        vec3 cell = floor(ray * 300.0);
-        float stars = fract(sin(dot(cell,vec3(23.71,73.47,31.59))) * 14321.57);
-        color += step(0.9983, stars) * (0.42 - uDay) * smoothstep(0.02,0.28,ray.y);
-      }
-      gl_FragColor = vec4(color, 1.0);
-    }
-  `);
-  const skyCorner = gl.getAttribLocation(skyProgram, 'aCorner');
-  const skyView = gl.getUniformLocation(skyProgram, 'uView');
-  const skyRayScale = gl.getUniformLocation(skyProgram, 'uRayScale');
-  const skyHorizon = gl.getUniformLocation(skyProgram, 'uHorizon');
-  const skyZenith = gl.getUniformLocation(skyProgram, 'uSky');
-  const skySun = gl.getUniformLocation(skyProgram, 'uSun');
-  const skyDay = gl.getUniformLocation(skyProgram, 'uDay');
-  const skyTriangle = makeMesh([-1, -1, 3, -1, -1, 3], 2);
-
-  function drawSky(view, proj, sky, horizon, angle) {
-    gl.disable(gl.DEPTH_TEST);
-    gl.useProgram(skyProgram);
-    gl.bindBuffer(gl.ARRAY_BUFFER, skyTriangle.buffer);
-    gl.enableVertexAttribArray(skyCorner);
-    gl.vertexAttribPointer(skyCorner, 2, gl.FLOAT, false, 0, 0);
-    gl.uniformMatrix4fv(skyView, false, view);
-    gl.uniform2f(skyRayScale, 1 / proj[0], 1 / proj[5]);
-    gl.uniform3fv(skyZenith, sky);
-    gl.uniform3fv(skyHorizon, horizon);
-    gl.uniform3f(skySun, Math.cos(angle) * .6, Math.sin(angle) * .8, -0.8 * Math.cos(angle) + .6 * Math.sin(angle));
-    gl.uniform1f(skyDay, dayAmount);
-    gl.drawArrays(gl.TRIANGLES, 0, skyTriangle.count);
-    gl.clear(gl.DEPTH_BUFFER_BIT);
-    gl.enable(gl.DEPTH_TEST);
-  }
+  const drawSky = IslandSky.renderer(gl, createProgram, makeMesh);
 
   const voxelVS = `
     attribute vec3 aPosition;
@@ -1996,6 +1935,7 @@
     uniform vec3 uCam;
     uniform float uTime;
     uniform vec3 uLightDir;
+    uniform vec2 uAtmosphere;
     uniform vec3 uSky;
     uniform float uDay;
     uniform float uFog;
@@ -2104,7 +2044,17 @@
       if(t < 92.5) return vec3(.94, .69, .4); /* sandstone cap */
       if(t < 93.5) return vec3(.73, .76, .75); /* quartz */
       if(t < 94.5) return vec3(.79, .65, .43); /* caliche */
-      return vec3(1.0, 0.45, 0.18); /* particles */
+      if(t < 95.5) return vec3(1.,.45,.18);
+      if(t < 96.5) return vec3(.15,.37,.42); /* torn teal */
+      if(t < 97.5) return vec3(.39,.17,.14); /* rust */
+      if(t < 98.5) return vec3(.29,.32,.36); /* plate */
+      if(t < 99.5) return vec3(.095,.13,.17); /* canvas */
+      if(t < 100.5) return vec3(.29,.36,.18); /* field jacket */
+      if(t < 101.5) return vec3(.16,.18,.22); /* racing jacket */
+      if(t < 102.5) return vec3(.062,.099,.081); /* hair */
+      if(t < 103.5) return vec3(.71,.64,.48); /* weathered brass */
+      if(t < 104.5) return vec3(1.,.76,.34); /* iris */
+      return vec3(.54,.085,.12); /* tongue */
     }
     void main(){
       vec3 n = normalize(vNormal);
@@ -2258,11 +2208,19 @@
           if(abs(fract(rib) - .64) < .095 && abs(spine - .5) < .075) color = vec3(.9,.81,.46);
         }
       }
+      if(abs(vType-10.) < .5 || abs(vType-18.) < .5 || abs(vType-19.) < .5 || abs(vType-46.) < .5){
+        vec2 cell = floor(vUv * 11.);
+        float spot = mod(cell.x*7. + cell.y*13. + cell.x*cell.y*3., 29.) / 29.;
+        color *= .96 + .2*vUv.y - .17*step(.86,spot) + .08*step(8.,cell.y);
+        color += vec3(.035,.055,.012) * step(.8,vUv.y);
+      }
       float edge = gridLine(vUv);
       color *= mix(0.58, 1.0, edge);
       float sun = max(dot(n, normalize(uLightDir)), 0.0);
       float skyBounce = max(n.y, 0.0) * mix(0.05, 0.18, uDay);
-      float light = mix(0.13, 0.39, uDay) + sun * mix(0.28, 0.70, uDay) + skyBounce;
+      float dusk = uAtmosphere.x, storm = uAtmosphere.y;
+      float direct = sun * (1. - .46 * storm);
+      float light = mix(.19, .42, uDay) + direct * mix(.32, .68, uDay) + skyBounce + .055 * storm;
       if(vType > 8.5 && vType < 9.5) light += 0.65;
       if(vType > 47.5 && vType < 48.5) light += 0.85;
       if(vType > 11.5 && vType < 12.5) light += 0.75;
@@ -2272,6 +2230,7 @@
       if(vType > 29.5 && vType < 30.5) light += 0.55;
       if(vType > 40.5 && vType < 41.5) light += 0.14 * (sin(uTime * 2.4) * 0.5 + 0.5);
       if(vType > 12.5) light += 0.22;
+      if(abs(vType-10.) < .5) light += .16;
       if(vType > 55.5 && vType < 56.5) light += .55 + .2 * sin(4.0 * uTime + vWorld.x);
       if(vType > 56.5 && vType < 64.5){
         light = .34 + light * .61;
@@ -2283,7 +2242,14 @@
       }
       if(vType > 83.5 && vType < 90.5) light -= .105;
       if(abs(vType - 91.) < .5) light = .78 + .19 * uDay;
-      color *= light * vShade;
+      // Cool skylight on shaded faces and warm directional light at low sun.
+      vec3 shade = mix(vec3(.77,.88,1.16), vec3(.89,.96,1.07), uDay);
+      vec3 key = mix(vec3(.79,.91,1.15), vec3(1.08,1.01,.89), uDay);
+      key = mix(key,vec3(1.48,.90,.54),dusk);
+      color *= mix(shade,key,clamp(direct*1.3,0.,1.)) * light * vShade;
+      color += vec3(.082,.034,.011) * dusk * max(n.y,0.);
+      if(vType > 95.5 && vType < 102.5) color *= .81 + .23*vUv.y;
+      if(abs(vType - 104.) < .5) color = vec3(1.,.77,.38);
       if(uFog > 0.5){
         float dist = length(vWorld - uCam);
         float fog = smoothstep(14.0, 108.0, dist);
@@ -2308,6 +2274,7 @@
     cam: gl.getUniformLocation(voxelProgram, 'uCam'),
     time: gl.getUniformLocation(voxelProgram, 'uTime'),
     light: gl.getUniformLocation(voxelProgram, 'uLightDir'),
+    atmosphere: gl.getUniformLocation(voxelProgram, 'uAtmosphere'),
     sky: gl.getUniformLocation(voxelProgram, 'uSky'),
     day: gl.getUniformLocation(voxelProgram, 'uDay'),
     fog: gl.getUniformLocation(voxelProgram, 'uFog'),
@@ -3209,61 +3176,34 @@
     }
   }
 
-  function pushBoxJointY(arr, cx, y, cz, x0, y0, z0, w, h, d, pivotY, pivotZ, pitch, yaw, type) {
+  function pushBoxJointY(arr, cx, y, cz, x0, y0, z0, w, h, d, pivotY, pivotZ, pitch, yaw, type, eye = null) {
     const cy = Math.cos(yaw), sy = Math.sin(yaw);
     const cp = Math.cos(pitch), sp = Math.sin(pitch);
-    const x1 = x0 + w, y1 = y0 + h, z1 = z0 + d;
-    const boxFaces = [
-      { n: [ 1,0,0], v: [[x1,y0,z0],[x1,y1,z0],[x1,y1,z1],[x1,y0,z1]] },
-      { n: [-1,0,0], v: [[x0,y0,z1],[x0,y1,z1],[x0,y1,z0],[x0,y0,z0]] },
-      { n: [0, 1,0], v: [[x0,y1,z1],[x1,y1,z1],[x1,y1,z0],[x0,y1,z0]] },
-      { n: [0,-1,0], v: [[x0,y0,z0],[x1,y0,z0],[x1,y0,z1],[x0,y0,z1]] },
-      { n: [0,0, 1], v: [[x1,y0,z1],[x1,y1,z1],[x0,y1,z1],[x0,y0,z1]] },
-      { n: [0,0,-1], v: [[x0,y0,z0],[x0,y1,z0],[x1,y1,z0],[x1,y0,z0]] }
-    ];
-    for (const f of boxFaces) {
+    // Infected parts are closed boxes. Skip their back faces before upload.
+    const ex = eye ? eye[0] : 0;
+    const ey = eye ? pivotY + (eye[1]-pivotY)*cp + (eye[2]-pivotZ)*sp : 0;
+    const ez = eye ? pivotZ - (eye[1]-pivotY)*sp + (eye[2]-pivotZ)*cp : 0;
+    // Reuse the unit cube for every joint instead of allocating six faces per part.
+    for (const f of faces) {
+      if (eye && (f.n[0] ? (f.n[0] > 0 ? ex < x0+w : ex > x0)
+        : f.n[1] ? (f.n[1] > 0 ? ey < y0+h : ey > y0)
+        : (f.n[2] > 0 ? ez < z0+d : ez > z0))) continue;
       const pitchNy = f.n[1] * cp - f.n[2] * sp;
       const pitchNz = f.n[1] * sp + f.n[2] * cp;
       const nx = f.n[0] * cy - pitchNz * sy;
       const nz = f.n[0] * sy + pitchNz * cy;
       for (const idx of tri) {
         const p = f.v[idx], uv = uvs[idx];
-        const relY = p[1] - pivotY;
-        const relZ = p[2] - pivotZ;
+        const relY = y0 + p[1]*h - pivotY;
+        const relZ = z0 + p[2]*d - pivotZ;
         const pitchedY = pivotY + relY * cp - relZ * sp;
         const pitchedZ = pivotZ + relY * sp + relZ * cp;
-        const wx = cx + p[0] * cy - pitchedZ * sy;
-        const wz = cz + p[0] * sy + pitchedZ * cy;
+        const px = x0 + p[0]*w;
+        const wx = cx + px * cy - pitchedZ * sy;
+        const wz = cz + px * sy + pitchedZ * cy;
         arr.push(wx, y + pitchedY, wz, nx, pitchNy, nz, uv[0], uv[1], type);
       }
     }
-  }
-
-  function pushZombieArm(arr, x, y, z, centerX, pitch, elbowBend, yaw, scale, type) {
-    const thickness = .20 * scale;
-    const upperLength = .47 * scale;
-    const lowerLength = .43 * scale;
-    const shoulderY = 1.18 * scale;
-    const shoulderZ = -.02 * scale;
-    const x0 = centerX - thickness * .5;
-    pushBoxJointY(
-      arr, x, y, z,
-      x0, shoulderY - upperLength, shoulderZ - thickness * .5,
-      thickness, upperLength, thickness,
-      shoulderY, shoulderZ,
-      pitch, yaw, type
-    );
-
-    const elbowY = shoulderY - upperLength * Math.cos(pitch);
-    const elbowZ = shoulderZ - upperLength * Math.sin(pitch);
-    const forearmPitch = pitch + elbowBend;
-    pushBoxJointY(
-      arr, x, y, z,
-      x0, elbowY - lowerLength, elbowZ - thickness * .5,
-      thickness, lowerLength, thickness,
-      elbowY, elbowZ,
-      forearmPitch, yaw, type
-    );
   }
 
   function makeMesh(data, stride = 9) {
@@ -3390,7 +3330,7 @@
         for (let y = 0; y <= MAX_Y + 26; y++) {
           const type = getBlock(x, y, z);
           // The seats and baggage use solid cells but have open, custom meshes.
-          if (!type || type === createDustfieldTerminal.FURNITURE || customMeshCells[blockIndex(x, y, z)]) continue;
+          if (!type || type === BLOCK.CLOUD || type === createDustfieldTerminal.FURNITURE || customMeshCells[blockIndex(x, y, z)]) continue;
           const arr = usesTransparentMesh(type) ? water : opaque;
           const material = type === BLOCK.STONE ? rock : type;
           for (const f of faces) {
@@ -3441,7 +3381,7 @@
     });
   }
   function rebuildMeshes() {
-    // The sky draws first on the new island. Release attributes bound to old terrain.
+    // Release attributes bound to old terrain.
     for (const attr of [loc.pos, loc.normal, loc.uv, loc.type]) gl.disableVertexAttribArray(attr);
     [...chunkMeshes.keys()].forEach(ck => disposeChunkMesh(ck));
     const opaque = [], water = [];
@@ -5459,6 +5399,7 @@
           orb.z - orb.vz * offset - size / 2, size, size, size, 23);
       }
     }
+    const eye = renderEyePos();
     for (const e of enemies) {
       if (e.dead || e.hp <= 0) continue;
       const stats = e.variant;
@@ -5468,7 +5409,6 @@
       // Rotated block-monster silhouette: it turns as it moves, so the eye face points at you.
       const yaw = e.face ?? Math.atan2(player.pos[0] - e.x, -(player.pos[2] - e.z));
       const bodyType = stats.bodyType || 10;
-      const limbType = stats.limbType || 11;
       const blinkCycle = 2.7 + (e.blinkSeed || 0) * 2.2;
       const blinkPhase = (time + (e.blinkSeed || 0) * 9.0) % blinkCycle;
       const doubleBlink = (e.blinkSeed || 0) > .68 && blinkPhase > .20 && blinkPhase < .30;
@@ -5490,66 +5430,17 @@
       const leftArmPitch = armBase + walkSwing * armSwingScale + attackReach * (1.42 - armBase);
       const rightArmPitch = armBase - walkSwing * armSwingScale + attackReach * (1.42 - armBase);
       const elbowBend = .30 * (1 - reach) * (1 - attackReach);
-      const box = (bx, by, bz, w, h, d, material) =>
-        pushBoxY(arr, x, y, z, bx * scale, by * scale, bz * scale, w * scale, h * scale, d * scale, yaw, material);
-
-      // Two independently swinging legs replace the solid block of feet.
-      for (const side of [-1, 1]) {
-        pushBoxJointY(arr, x, y, z, (side * .15 - .12) * scale, 0, -.14 * scale,
-          .24 * scale, .57 * scale, .28 * scale, .53 * scale, 0, side * walkSwing, yaw, limbType);
-      }
-      const coat = stats.kind === 'normal' ? 37 : limbType;
-      box(-.34, .5, -.24, .68, .82, .48, coat);
-      box(-.35, .49, -.25, .7, .1, .5, 38);
-      const shoulders = e.big ? .58 : .45;
-      pushZombieArm(arr, x, y, z, -shoulders * scale, leftArmPitch, elbowBend, yaw, scale, bodyType);
-      pushZombieArm(arr, x, y, z, shoulders * scale, rightArmPitch, elbowBend, yaw, scale, bodyType);
-
-      // Keep the head and facial details together through the windup and lunge.
-      const lean = .09 * warning - .18 * attackReach - (stats.kind === 'speedy' ? .12 : 0);
-      box(-.42, 1.22, lean - .35, .84, .78, .7, bodyType);
-      box(-.33, 1.55, lean - .363, .66, .22, .03, 39);
-      const eyeHeight = winding ? .17 : .11;
-      for (const side of [-1, 1]) {
-        box(side * .18 - .074, 1.6, lean - .39, .148, eyeHeight, .055, eyeType);
-      }
-      const jaw = mouthOpen ? .19 : .065;
-      box(-.19, 1.49 - jaw, lean - .38, .38, jaw, .045, 39);
-      if (mouthOpen) {
-        box(-.14, 1.44, lean - .39, .075, .055, .04, 40);
-        box(.07, 1.44, lean - .39, .075, .055, .04, 40);
-      }
-      if (stats.kind === 'brute') {
-        for (const side of [-1, 1]) {
-          box(side * .52 - .19, 1.01, -.31, .38, .4, .62, 36);
-          box(side * .52 - .18, 1.28, -.32, .36, .09, .64, 13);
-        }
-        box(-.45, 1.77, lean - .405, .9, .16, .77, 36);
-        box(-.27, .72, -.27, .54, .39, .08, 35);
-      } else if (stats.kind === 'spitter') {
-        for (const side of [-1, 1]) {
-          box(side * .38 - .097, 1.27, lean - .405, .194, .25, .31, 47);
-          box(side * .38 - .056, 1.32, lean - .43, .112, .14, .045, 23);
-        }
-        box(-.16, .84, -.29, .32, .35, .085, 23);
-        if (winding) {
-          const size = .09 + warning * .21;
-          box(-size / 2, 1.4 - size / 2, lean - .4 - size, size, size, size, 23);
-        }
-      } else if (stats.kind === 'speedy') {
-        box(-.09, 1.98, lean - .3, .18, .16, .59, 43);
-        box(-.09, 2.14, lean - .08, .18, .09, .31, 43);
-        box(-.36, 1.08, -.27, .72, .1, .54, 43);
-      } else if (stats.kind === 'grey') {
-        box(-.46, 1.78, lean - .42, .92, .28, .83, 36);
-        box(-.47, 1.24, lean - .32, .94, .56, .68, 36);
-        box(-.39, 1.16, -.32, .78, .16, .64, 54);
-        box(-.07, .63, -.27, .14, .52, .06, 35);
-      } else {
-        box(-.42, 1.88, lean - .36, .58, .14, .73, 11);
-        box(-.26, .75, -.26, .22, .24, .05, 38);
-        box(.12, .94, -.26, .15, .07, .05, 40);
-      }
+      const dx = eye[0]-x, dz = eye[2]-z, c = Math.cos(yaw), s = Math.sin(yaw);
+      const localEye = [dx*c+dz*s,eye[1]-y,dz*c-dx*s];
+      const box = (bx, by, bz, w, h, d, material, pitch = 0, py = 0, pz = 0) =>
+        pushBoxJointY(arr, x, y, z, (bx-w/2)*scale, by*scale, (bz-d/2)*scale,
+          w*scale, h*scale, d*scale, py*scale, pz*scale, pitch, yaw, material, localEye);
+      drawInfected(box, {
+        kind: stats.kind, skin: bodyType, eye: eyeType, seed: e.blinkSeed || 0,
+        distance: playerDistance / scale, swing: walkSwing,
+        left: leftArmPitch, right: rightArmPitch, bend: elbowBend,
+        warning, winding, attack: attackReach, mouthOpen, time
+      });
     }
     for (const p of pickups) {
       const y = p.y + Math.sin(p.bob) * .16;
@@ -5628,20 +5519,16 @@ function currentWaterIsDangerous() {
     if (GAME_OPTIONS.timeMode === 'day') dayAmount = 1;
     else if (GAME_OPTIONS.timeMode === 'night') dayAmount = 0;
     else dayAmount = Math.max(0, Math.min(1, (sunY + 0.18) / 0.9));
-    const dusk = Math.max(0, 1 - Math.abs(dayAmount - .3) / .4);
-    const sky = skyOptionColor([
-      .045 + dayAmount * .19 + dusk * .14,
-      .07 + dayAmount * .49 + dusk * .08,
-      .16 + dayAmount * .71
-    ]);
-    const horizon = skyOptionColor([
-      .14 + dayAmount * .62 + dusk * .47,
-      .19 + dayAmount * .66 + dusk * .19,
-      .31 + dayAmount * .62 + dusk * .02
-    ]);
+    const biome = currentBiome();
+    const palette = IslandSky.colors(biome, dayAmount);
+    const sky = palette.sky = skyOptionColor(palette.sky);
+    const horizon = palette.horizon = skyOptionColor(palette.horizon);
+    const c = Math.cos(sunAngle);
+    const sun = [c * .6, sunY * .8, -.8 * c + .6 * sunY];
+    const sign = sunY < -.1 ? -1 : 1;
     gl.disable(gl.CULL_FACE);
 
-    weather.update(settingWeather.checked ? attempt : null, currentSeed, dayAmount, sky, horizon);
+    const storm = weather.update(settingWeather.checked ? attempt : null, currentSeed, dayAmount, sky, horizon);
     const aspect = canvas.width / canvas.height;
     // Keep 60 degrees on the short axis and limit distortion on very tall phones.
     const verticalFov = Math.min(1.8, 2 * Math.atan(Math.tan(Math.PI / 6) / Math.min(1, aspect)));
@@ -5651,12 +5538,13 @@ function currentWaterIsDangerous() {
     const view = mat4LookAt(e, [e[0] + d[0], e[1] + d[1], e[2] + d[2]], [0, 1, 0]);
     const mvp = mat4Mul(proj, view);
 
-    drawSky(view, proj, sky, horizon, sunAngle);
+    gl.clear(gl.DEPTH_BUFFER_BIT);
     gl.useProgram(voxelProgram);
     gl.uniformMatrix4fv(loc.mvp, false, mvp);
     gl.uniform3f(loc.cam, e[0], e[1], e[2]);
     gl.uniform1f(loc.time, time);
-    gl.uniform3f(loc.light, Math.cos(sunAngle) * 0.68, Math.max(-0.18, sunY), Math.sin(sunAngle + 0.7) * 0.68);
+    gl.uniform3f(loc.light, sun[0]*sign, Math.max(.19,sun[1]*sign), sun[2]*sign);
+    gl.uniform2f(loc.atmosphere, palette.twilight, storm);
     gl.uniform3fv(loc.sky, horizon);
     gl.uniform1f(loc.day, dayAmount);
     gl.uniform1f(loc.fog, GAME_OPTIONS.fog ? 1 : 0);
@@ -5671,6 +5559,7 @@ function currentWaterIsDangerous() {
 
     buildDynamicMesh(time);
     drawMesh(meshes.dynamic);
+    drawSky(view, proj, e, sun, palette, time, dayAmount, storm, biome === 'tundra');
 
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
