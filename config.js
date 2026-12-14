@@ -17,7 +17,7 @@ window.ZOMVOX_CONFIG = {
     Bump this when you make visible changes so you can tell the browser
     loaded the newest version.
   */
-  buildVersion: '2026.08.01.38',
+  buildVersion: '2026.12.14.1',
 
   /*
     Seed used for deterministic world generation.
@@ -304,7 +304,8 @@ window.ZOMVOX_CONFIG = {
     /*
       Zombies spawned immediately after touchdown before normal horde pressure.
     */
-    firstWaveSize: 3
+    firstWaveSize: 3,
+    extractionSeconds: 8
   },
 
   pickups: {
@@ -382,9 +383,10 @@ window.ZOMVOX_CONFIG = {
       huntComplete supports {islandName} and {biome}.
       Use an empty string '' to disable a specific transmission.
     */
-    dropIn: 'You are on {islandName}. The mission is to kill {zombieTotal} infected.',
-    huntComplete: '{islandName} is clear. Ready for the next mission?',
-    bitten: 'You are bit. Keep distance and survive one minute to recover.',
+    dropIn: 'Clear {zombieTotal} infected on {islandName}, then return to the drop zone.',
+    extraction: 'Follow the beacon. Hold the drop zone for {extractionSeconds} seconds.',
+    huntComplete: 'Extraction confirmed. Ready for the next island?',
+    bitten: 'You’ve been bitten. Avoid another bite until you recover.',
     recovered: 'You are at full strength. Complete your objective.',
     death: 'Can you hear me? Do you want to keep going?',
     postRevival: 'Glad you are back. Focus on the objective.',

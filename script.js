@@ -38,6 +38,11 @@
   const fieldLocationName = $('fieldLocationName');
   const fieldObjectiveText = $('fieldObjectiveText');
   const fieldHeader = $('fieldHeader');
+  const exfilHud = $('exfilHud');
+  const exfilArrow = $('exfilArrow');
+  const exfilReadout = $('exfilReadout');
+  const exfilFill = $('exfilFill');
+  const threatDirection = $('threatDirection');
   const streakHud = $('streakHud');
   const streakText = $('streakText');
   const streakFill = $('streakFill');
@@ -171,7 +176,8 @@
     ASPHALT: 44,
     RUNWAY_MARK: 45,
     PURPLE_ZOMBIE: 46,
-    DARK_PURPLE_ZOMBIE: 47
+    DARK_PURPLE_ZOMBIE: 47,
+    BEACON: 48
   };
 
   const CHUNK_SIZE = Math.max(4, Math.floor(configNumber(WORLD_CONFIG, 'chunkSize', 16)));
@@ -233,9 +239,14 @@
   const HEARTBEAT_INTERVAL = Math.max(0.2, configNumber(TIMER_CONFIG, 'heartbeatInterval', 0.95));
   const CYCLE_HALF_DAY_MS = Math.max(1000, configNumber(TIMER_CONFIG, 'cycleHalfDayMs', 360000));
   const PHASE_DROP = 'drop';
+  const PHASE_EXFIL = 'exfil';
+  const EXFIL_RADIUS = 5;
+  const EXFIL_SECONDS = Math.max(1, Math.round(configNumber(MISSION_CONFIG, 'extractionSeconds', 8)));
   const PHASE_ZOMBIE_THREAT = 'zombieThreat';
   let currentSeed = INITIAL_SEED;
-  let world = new Map();
+  const WORLD_WIDTH = WORLD_MAX - WORLD_MIN + 1;
+  const WORLD_HEIGHT = MAX_Y + 27; // Includes the cloud layer above playable terrain.
+  const world = new Uint8Array(WORLD_WIDTH * WORLD_WIDTH * WORLD_HEIGHT);
   let edits = new Map();
   let loadedChunks = new Set();
   let currentChunkX = 999999;
@@ -245,7 +256,6 @@
   let dirtyChunks = new Set();
   let rebuildQueued = false;
   let fullRebuildQueued = false;
-  let worldBlockCount = 0;
   let dustfieldPlanCache = null;
   let dustfieldPlanSeed = null;
 
@@ -297,10 +307,11 @@
     'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight',
     'Space', 'ShiftLeft', 'ShiftRight'
   ]);
-  const BUILD_VERSION = configString(CONFIG, 'buildVersion', '2026.08.01.38');
-  const COMMS_DROP_IN = configString(COMMS_CONFIG, 'dropIn', 'You are on {islandName}. The mission is to kill {zombieTotal} infected.');
-  const COMMS_HUNT_COMPLETE = configString(COMMS_CONFIG, 'huntComplete', '{islandName} is clear. Ready for the next mission?');
-  const COMMS_BITTEN = configString(COMMS_CONFIG, 'bitten', 'You are bit. Keep distance and survive one minute to recover.');
+  const BUILD_VERSION = configString(CONFIG, 'buildVersion', '2026.12.14.1');
+  const COMMS_DROP_IN = configString(COMMS_CONFIG, 'dropIn', 'Clear {zombieTotal} infected on {islandName}, then return to the drop zone.');
+  const COMMS_EXFIL = configString(COMMS_CONFIG, 'extraction', 'Follow the beacon. Hold the drop zone for {extractionSeconds} seconds.');
+  const COMMS_HUNT_COMPLETE = configString(COMMS_CONFIG, 'huntComplete', 'Extraction confirmed. Ready for the next island?');
+  const COMMS_BITTEN = configString(COMMS_CONFIG, 'bitten', 'You’ve been bitten. Avoid another bite until you recover.');
   const COMMS_RECOVERED = configString(COMMS_CONFIG, 'recovered', 'You are at full strength. Complete your objective.');
   const COMMS_DEATH = configString(COMMS_CONFIG, 'death', 'Can you hear me? Do you want to keep going?');
   const COMMS_POST_REVIVAL = configString(COMMS_CONFIG, 'postRevival', 'Glad you are back. Focus on the objective.');
@@ -363,6 +374,9 @@
     firstWaveSpawned: false,
     insertionActive: false,
     insertionTargetY: 0,
+    landingZone: null,
+    zoneMarkers: [],
+    uplinkSeconds: 0,
     islandIndex: 0,
     objectiveAcknowledged: false,
     hudTitle: '',
@@ -461,6 +475,7 @@
 
   function resetActivePerks() {
     for (const key of Object.keys(activePerks)) activePerks[key] = false;
+    renderFieldPerks();
   }
 
   function setPlayerMagSize(size, refill = false) {
@@ -529,6 +544,7 @@
     return String(template || '')
       .replace(/\{islandName\}/g, currentBiomeLabel() + ' Island')
       .replace(/\{zombieTotal\}/g, String(currentInfectedGoal()))
+      .replace(/\{extractionSeconds\}/g, String(EXFIL_SECONDS))
       .replace(/\{biome\}/g, currentBiomeLabel());
   }
 
@@ -692,6 +708,7 @@
     const choice = PERK_CHOICES.find(item => item.id === id);
     if (!choice || activePerks[id]) return false;
     activePerks[id] = true;
+    renderFieldPerks();
     if (id === 'doubleMag') {
       cancelReload();
       setPlayerMagSize(effectiveMagSize(), true);
@@ -1009,11 +1026,12 @@
   }
 
   function checkHordeLevel() {
+    if (mission.phase !== PHASE_ZOMBIE_THREAT) return;
     const next = Math.floor(player.kills / HORDE_KILLS_PER_LEVEL);
     if (next <= hordeLevel) return;
     hordeLevel = next;
     setTimeout(() => {
-      if (deathState.active || worldRebuildState.active || isMenuOpen()) return;
+      if (mission.phase !== PHASE_ZOMBIE_THREAT || deathState.active || worldRebuildState.active || isMenuOpen()) return;
       popMessage('HORDE PRESSURE +' + next, 'wave');
       sound('wave');
       nextSpawnTimer = Math.min(nextSpawnTimer, .75);
@@ -1602,7 +1620,11 @@
   function showHuntDecisionPrompt() {
     if (mission.huntDecisionShown) return;
     mission.huntDecisionShown = true;
-    showRadioDecisionPrompt('Awaiting Orders', 'Ready for the next mission?', formatCommsMessage(COMMS_HUNT_COMPLETE), 6.2);
+    const stat = (count, label) => count + ' ' + label + (count === 1 ? '' : 's');
+    const summary = [stat(player.kills, 'kill'), stat(player.headshots, 'headshot'), stat(player.deaths, 'revive')].join(' · ');
+    showRadioDecisionPrompt('Extracted', summary, formatCommsMessage(COMMS_HUNT_COMPLETE), 6.2);
+    huntAccept.textContent = 'Next island';
+    huntDecline.textContent = 'Return to base';
   }
 
   function beginHuntCompleteDecision() {
@@ -1657,6 +1679,7 @@
   function acceptHuntDecision() {
     sound('confirm');
     beginExtractionRedeploy();
+    if (!touchMode) requestPointerLockSafe();
   }
 
   function updateHuntDecision(dt) {
@@ -1911,6 +1934,7 @@
       if(t < 45.5) return vec3(0.82, 0.82, 0.72); /* runway paint */
       if(t < 46.5) return vec3(0.44, 0.16, 0.66); /* toxic spitter zombie */
       if(t < 47.5) return vec3(0.22, 0.08, 0.34); /* dark spitter limbs */
+      if(t < 48.5) return vec3(0.20, 0.96, 0.88); /* extraction beacon */
       return vec3(1.0, 0.45, 0.18); /* particles */
     }
     void main(){
@@ -1970,6 +1994,7 @@
       float skyBounce = max(n.y, 0.0) * mix(0.05, 0.18, uDay);
       float light = mix(0.13, 0.39, uDay) + sun * mix(0.28, 0.70, uDay) + skyBounce;
       if(vType > 8.5 && vType < 9.5) light += 0.65;
+      if(vType > 47.5 && vType < 48.5) light += 0.85;
       if(vType > 11.5 && vType < 12.5) light += 0.75;
       if(vType > 19.5 && vType < 20.5) light += 0.75;
       if(vType > 23.5 && vType < 24.5) light += 1.05;
@@ -2061,7 +2086,9 @@
   function cameraEyePos() { return [player.pos[0], player.pos[1] + 1.58 + cameraStepOffsetY, player.pos[2]]; }
   function renderEyePos() { return deathState.active ? deathState.eye : cameraEyePos(); }
   function renderLookDir() { return deathState.active ? deathLookDir() : lookDir(); }
-  function keyOf(x, y, z) { return x + ',' + y + ',' + z; }
+  function blockIndex(x, y, z) {
+    return ((x - WORLD_MIN) * WORLD_WIDTH + z - WORLD_MIN) * WORLD_HEIGHT + y;
+  }
   function chunkKey(cx, cz) { return cx + ',' + cz; }
   function chunkCoord(v) { return Math.floor(v / CHUNK_SIZE); }
   function chunkInWorld(cx, cz) { return Math.abs(cx) <= WORLD_CHUNK_RADIUS && Math.abs(cz) <= WORLD_CHUNK_RADIUS; }
@@ -2070,18 +2097,20 @@
     pos[0] = Math.max(WORLD_MIN + PLAYER_RADIUS + .4, Math.min(WORLD_MAX - PLAYER_RADIUS - .4, pos[0]));
     pos[2] = Math.max(WORLD_MIN + PLAYER_RADIUS + .4, Math.min(WORLD_MAX - PLAYER_RADIUS - .4, pos[2]));
   }
-  function getBlock(x, y, z) { return world.get(keyOf(x, y, z)) || 0; }
+  function getBlock(x, y, z) {
+    if (y < 0 || y >= WORLD_HEIGHT || !inWorldXZ(x, z)) return 0;
+    return world[blockIndex(x, y, z)];
+  }
   function genSetBlock(x, y, z, type) {
-    if (!inWorldXZ(x, z)) return;
-    const k = keyOf(x, y, z);
-    if (edits.has(k)) return;
-    if (type) world.set(k, type); else world.delete(k);
+    if (y < 0 || y >= WORLD_HEIGHT || !inWorldXZ(x, z)) return;
+    const index = blockIndex(x, y, z);
+    if (!edits.has(index)) world[index] = type;
   }
   function setBlock(x, y, z, type, persist = true) {
-    if (!inWorldXZ(x, z)) return;
-    const k = keyOf(x, y, z);
-    if (type) world.set(k, type); else world.delete(k);
-    if (persist) edits.set(k, type || 0);
+    if (y < 0 || y >= WORLD_HEIGHT || !inWorldXZ(x, z)) return;
+    const index = blockIndex(x, y, z);
+    world[index] = type;
+    if (persist) edits.set(index, type);
   }
   function isSolidType(type) { return !!type && type !== BLOCK.WATER && type !== BLOCK.LEAF && type !== BLOCK.PINE_LEAF && type !== BLOCK.CLOUD; }
   function blocksMovement(type) { return !!type && type !== BLOCK.WATER && type !== BLOCK.LEAF && type !== BLOCK.PINE_LEAF && type !== BLOCK.CLOUD; }
@@ -2184,17 +2213,6 @@
     const marsh = Math.max(0, noise2(x * 0.045 - 120, z * 0.045 + 310) - 0.70);
     h -= Math.floor(lakeA * TERRAIN_LAKE_A_DEPTH + lakeB * TERRAIN_LAKE_B_DEPTH + marsh * TERRAIN_MARSH_DEPTH);
     return Math.max(3, Math.min(MAX_Y - 8, h));
-  }
-
-  function applyEditsForChunk(cx, cz) {
-    const x0 = cx * CHUNK_SIZE, z0 = cz * CHUNK_SIZE;
-    edits.forEach((type, k) => {
-      const p = k.split(',');
-      const x = +p[0], y = +p[1], z = +p[2];
-      if (x >= x0 && x < x0 + CHUNK_SIZE && z >= z0 && z < z0 + CHUNK_SIZE) {
-        if (type) world.set(k, type); else world.delete(k);
-      }
-    });
   }
 
   function pickupAirY(x, z) {
@@ -2644,7 +2662,6 @@
       const x = x0 + lx, z = z0 + lz, y = terrainHeight(x, z) + 1;
       if (y > WATER_LEVEL + 1) spawnPickupAt(x, y, z);
     }
-    applyEditsForChunk(cx, cz);
   }
 
   function ensureChunks(force = false) {
@@ -2915,7 +2932,6 @@
       const parts = k.split(',');
       buildChunkMesh(+parts[0], +parts[1]);
     });
-    worldBlockCount = world.size;
     dirtyChunks.clear();
     fullRebuildQueued = false;
     rebuildQueued = false;
@@ -2928,7 +2944,6 @@
       const parts = k.split(',');
       buildChunkMesh(+parts[0], +parts[1]);
     });
-    worldBlockCount = world.size;
     dirtyChunks.clear();
     rebuildQueued = false;
   }
@@ -3095,15 +3110,17 @@
     if (player.pos[1] < -20) damagePlayer(999);
   }
 
-  function enemySpawnPoint() {
+  function enemySpawnPoint(nearby) {
     for (let i = 0; i < 28; i++) {
       const a = seededHash(performance.now() * .001 + i, player.pos[0] + i) * Math.PI * 2;
-      const r = 24 + seededHash(player.pos[2] - i * 17, performance.now() * .002) * 38;
+      const roll = seededHash(player.pos[2] - i * 17, performance.now() * .002);
+      const r = nearby ? 11 + roll * 5 : 24 + roll * 38;
       const x = Math.floor(player.pos[0] + Math.cos(a) * r);
       const z = Math.floor(player.pos[2] + Math.sin(a) * r);
       if (!inWorldXZ(x, z)) continue;
       generateChunk(chunkCoord(x), chunkCoord(z));
       const y = topSolidY(x, z) + 1;
+      if (nearby && enemies.some(e => Math.hypot(e.x - x - .5, e.z - z - .5) < 3)) continue;
       const surface = getBlock(x, y - 1, z);
       const propSurface = surface === BLOCK.WOOD || surface === BLOCK.CACTUS || surface === BLOCK.DEAD_WOOD ||
         surface === BLOCK.METAL || surface === BLOCK.SPIRE_METAL || surface === BLOCK.RED_LIGHT || surface === BLOCK.DARK_RED ||
@@ -3133,8 +3150,8 @@
     return { kind: 'grey', hp: 118, speed: 1.18, scale: 1, damage: 100, attackCooldown: 1.15, retreat: .38, bodyType: 35, limbType: 36, eyeType: 12 };
   }
 
-  function spawnEnemy() {
-    const p = enemySpawnPoint();
+  function spawnEnemy(nearby = false) {
+    const p = enemySpawnPoint(nearby);
     if (!p) return;
     const variant = enemyVariantStats(p.x, p.z);
     const dx = player.pos[0] - p.x, dz = player.pos[2] - p.z;
@@ -3324,9 +3341,11 @@
     nextSpawnTimer -= dt;
     const enemyCap = ENEMY_CAP + hordeLevel * HORDE_CAP_BONUS;
     if (nextSpawnTimer <= 0 && enemies.length < enemyCap) {
-      spawnEnemy();
+      const defending = mission.phase === PHASE_EXFIL && inLandingZone();
+      spawnEnemy(defending);
       const pressure = Math.min(1.8, hordeLevel * .18);
-      nextSpawnTimer = Math.max(.75, 3.0 + Math.random() * 4.2 + Math.min(7, enemies.length * .25) - pressure);
+      nextSpawnTimer = defending ? 2.8
+        : Math.max(.75, 3.0 + Math.random() * 4.2 + Math.min(7, enemies.length * .25) - pressure);
     }
     for (const e of enemies) {
       e.phase += dt;
@@ -3563,19 +3582,19 @@
     deathTitle.textContent = 'DOWNED';
     deathText.textContent = 'Respond to Mission Command';
     deathFill.style.width = '0%';
-    const sx = 0, sz = 0;
+    const zone = mission.landingZone;
     cameraStepOffsetY = 0;
-    player.pos = [sx + .5, topSolidY(sx, sz) + 2.2, sz + .5];
+    player.pos = [zone.x, zone.y + 1.2, zone.z];
     player.vel = [0, 0, 0];
     currentChunkX = 999999;
     currentChunkZ = 999999;
-    ensureChunks(true);
+    ensureChunks();
     enemies = enemies.filter(e => {
       const keep = Math.hypot(e.x - player.pos[0], e.z - player.pos[2]) > 34;
       if (!keep) stopEnemySounds(e);
       return keep;
     });
-    showToast('Revived at the old marker. Deaths: ' + player.deaths);
+    showToast('Revived at the drop zone.');
     trackGameEvent('player_revived');
     showRadioCommsLater(formatCommsMessage(COMMS_POST_REVIVAL), 4.2, 1500);
     requestPointerLockAfterUi();
@@ -3952,11 +3971,7 @@
     extractionFlareTimer -= dt;
     if (extractionFlareTimer > 0) return;
     extractionFlareTimer = .045;
-    const forward = lookDir();
-    const len = Math.hypot(forward[0], forward[2]) || 1;
-    const anchorX = Math.max(WORLD_MIN + 2, Math.min(WORLD_MAX - 2, player.pos[0] + (forward[0] / len) * 6.2));
-    const anchorZ = Math.max(WORLD_MIN + 2, Math.min(WORLD_MAX - 2, player.pos[2] + (forward[2] / len) * 6.2));
-    const baseY = topSolidY(Math.floor(anchorX), Math.floor(anchorZ)) + .25;
+    const { x: anchorX, y: baseY, z: anchorZ } = mission.landingZone;
     for (let i = 0; i < 3; i++) {
       const angle = Math.random() * Math.PI * 2;
       const radius = .45 + Math.random() * 1.15;
@@ -3969,7 +3984,7 @@
         vz: Math.sin(angle) * (.18 + Math.random() * .42),
         gravity: .8,
         life: .65 + Math.random() * .48,
-        type: i % 2 ? 42 : 43
+        type: BLOCK.BEACON
       });
     }
   }
@@ -4335,7 +4350,7 @@
     
 
   function gunUnlocked() {
-    return mission.phase === PHASE_ZOMBIE_THREAT;
+    return mission.phase === PHASE_ZOMBIE_THREAT || mission.phase === PHASE_EXFIL;
   }
 
   function setWeaponUnlocked(unlocked) {
@@ -4410,6 +4425,72 @@
     popMessage('INFECTED PURGED', 'wave small');
   }
 
+  function findLandingZone() {
+    // Start near the island center, on dry walkable ground in every biome.
+    for (let radius = 0; radius <= WORLD_MAX; radius++) {
+      for (let x = -radius; x <= radius; x++) {
+        for (let z = -radius; z <= radius; z++) {
+          if (Math.max(Math.abs(x), Math.abs(z)) !== radius || !inWorldXZ(x, z)) continue;
+          const y = topSolidY(x, z) + 1;
+          if (getBlock(x, y, z) !== BLOCK.WATER && isAutoStepSurface(getBlock(x, y - 1, z))) {
+            return { x: x + .5, y, z: z + .5 };
+          }
+        }
+      }
+    }
+    return { x: .5, y: topSolidY(0, 0) + 1, z: .5 };
+  }
+
+  function buildZoneMarkers(zone) {
+    const markers = [];
+    for (let i = 0; i < 36; i++) {
+      const angle = i * Math.PI / 18;
+      const x = zone.x + EXFIL_RADIUS * Math.cos(angle);
+      const z = zone.z + EXFIL_RADIUS * Math.sin(angle);
+      const y = topSolidY(x, z) + 1;
+      if (Math.abs(y - zone.y) > 3 || getBlock(Math.floor(x), y, Math.floor(z)) === BLOCK.WATER) continue;
+      markers.push({ x, y, z, angle });
+    }
+    return markers;
+  }
+
+  function horizontalZoneDistance() {
+    const zone = mission.landingZone;
+    return Math.hypot(zone.x - player.pos[0], zone.z - player.pos[2]);
+  }
+
+  function inLandingZone() {
+    return horizontalZoneDistance() <= EXFIL_RADIUS &&
+      Math.abs(player.pos[1] - mission.landingZone.y) <= 3 && !playerIsTouchingWater();
+  }
+
+  function updateUplink(dt) {
+    if (mission.completed) return;
+    emitExtractionFlare(dt);
+    if (!inLandingZone()) return;
+    if (mission.uplinkSeconds === 0) {
+      sound('wave');
+      const freeSlots = ENEMY_CAP + hordeLevel * HORDE_CAP_BONUS - enemies.length;
+      for (let i = 0; i < Math.min(2, freeSlots); i++) spawnEnemy(true);
+    }
+    mission.uplinkSeconds = Math.min(EXFIL_SECONDS, mission.uplinkSeconds + dt);
+    if (mission.uplinkSeconds >= EXFIL_SECONDS) completeQuickHunt();
+  }
+
+  function updateExfilHud() {
+    const active = mission.phase === PHASE_EXFIL && !mission.completed && isGameLive() && !shouldPauseForPortrait();
+    exfilHud.hidden = !active;
+    if (!active) return;
+    const zone = mission.landingZone;
+    const holding = inLandingZone();
+    const bearing = Math.atan2(zone.x - player.pos[0], zone.z - player.pos[2]);
+    exfilHud.classList.toggle('holding', holding);
+    exfilArrow.style.transform = holding ? '' : 'rotate(' + (player.yaw - bearing) + 'rad)';
+    exfilReadout.textContent = holding ? 'Hold zone · ' + Math.ceil(EXFIL_SECONDS - mission.uplinkSeconds) + 's'
+      : 'Reach beacon · ' + Math.ceil(Math.hypot(horizontalZoneDistance(), zone.y - player.pos[1])) + 'm';
+    exfilFill.style.transform = 'scaleX(' + mission.uplinkSeconds / EXFIL_SECONDS + ')';
+  }
+
   function completeQuickHunt() {
     if (mission.completed) return;
     mission.completed = true;
@@ -4436,7 +4517,11 @@
 
   function checkMissionCompletion() {
     if (mission.phase !== PHASE_ZOMBIE_THREAT) return;
-    if (player.kills >= currentInfectedGoal()) completeQuickHunt();
+    if (player.kills < currentInfectedGoal()) return;
+    mission.phase = PHASE_EXFIL;
+    mission.zoneMarkers = buildZoneMarkers(mission.landingZone);
+    nextSpawnTimer = Math.min(nextSpawnTimer, 1);
+    showRadioComms(formatCommsMessage(COMMS_EXFIL), 4.6);
   }
 
   function spawnThrownPickup(x, y, z, kind, angle, force = 4.2) {
@@ -4476,11 +4561,12 @@
     const count = Math.max(0, currentInfectedGoal() - player.kills);
     if (lastObjectiveRemaining !== null && count < lastObjectiveRemaining) pulseObjectiveHud();
     lastObjectiveRemaining = count;
-    const text = mission.completed ? 'Objective: clear' : `Objective: ${count} remain`;
+    const text = mission.completed ? 'Extraction complete' : mission.phase === PHASE_EXFIL
+      ? 'Extract at drop zone' : `Hunt · ${count} remain`;
+    updateExfilHud();
     setKillHud(false, count);
     objectiveText.textContent = text;
     if (fieldObjectiveText) fieldObjectiveText.textContent = text;
-    renderFieldPerks();
     objectiveMeta.textContent = '';
   }
 
@@ -4537,6 +4623,7 @@
     updateZombieMoans(dt);
     updateC4Charges(dt);
     updateToxicBarrels(dt);
+    if (mission.phase === PHASE_EXFIL && !deathState.active) updateUplink(dt);
     updateAmmoMercyDrops(dt);
     updatePickups(dt);
     updateParticles(dt);
@@ -4553,11 +4640,38 @@
     weaponPanel.classList.toggle('reloading', player.reloading);
   }
 
+  // Show the closest flanking threat, keeping the center of the sight clear.
+  function updateThreatDirection() {
+    let closest = null;
+    let distance = 10;
+    if (isGameLive() && !mission.insertionActive && !mission.completed) {
+      const forwardX = Math.sin(player.yaw);
+      const forwardZ = Math.cos(player.yaw);
+      for (const enemy of enemies) {
+        if (enemy.dead || enemy.emerge < 1 || Math.abs(enemy.y - player.pos[1]) > 3) continue;
+        const dx = enemy.x - player.pos[0];
+        const dz = enemy.z - player.pos[2];
+        const range = Math.hypot(dx, dz);
+        if (range >= distance || dx * forwardX + dz * forwardZ > range * .5) continue;
+        distance = range;
+        closest = enemy;
+      }
+    }
+    threatDirection.hidden = !closest;
+    if (!closest) return;
+    const bearing = Math.atan2(closest.x - player.pos[0], closest.z - player.pos[2]);
+    threatDirection.style.transform = 'rotate(' + (player.yaw - bearing) + 'rad)';
+    threatDirection.classList.toggle('urgent', distance < 4);
+  }
+
   function updateHud() {
+    updateThreatDirection();
     const hpNow = Math.max(0, Math.round(player.health));
-    healthBigText.textContent = hpNow + '%';
+    healthBigText.textContent = player.woundRecoveryTimer > 0
+      ? Math.ceil(player.woundRecoveryTimer) + 's' : hpNow + '%';
     healthStatus.className = hpNow < 35 ? 'danger' : (hpNow < 65 ? 'warn' : '');
-    healthBigFill.style.width = Math.max(0, player.health) + '%';
+    const recovery = player.woundRecoveryDuration ? 1 - player.woundRecoveryTimer / player.woundRecoveryDuration : 1;
+    healthBigFill.style.width = (recovery * 100).toFixed(1) + '%';
     updateAmmoDisplay();
     updateMissionHud();
     updateStreakHud(0);
@@ -4591,6 +4705,8 @@
       tone = 'warn';
     } else if (mission.completed) {
       label = 'SECTOR SECURED';
+    } else if (mission.phase === PHASE_EXFIL) {
+      label = 'EXTRACTION ACTIVE';
     } else if (mission.phase === PHASE_ZOMBIE_THREAT) {
       label = 'INFECTED CONTACT';
       tone = 'danger';
@@ -4765,6 +4881,22 @@
         pushAmmoPickup(arr, p, y);
       }
     }
+    if (mission.phase === PHASE_EXFIL) {
+      const { x, y, z } = mission.landingZone;
+      // A holographic mast and rising signal bands stay visible above the horde.
+      pushBox(arr, x - .55, y + .02, z - .55, 1.1, .18, 1.1, BLOCK.METAL);
+      if (horizontalZoneDistance() > 1) {
+        pushBox(arr, x - .07, y + .2, z - .07, .14, 5.8, .14, BLOCK.BEACON);
+      }
+      for (const marker of mission.zoneMarkers) {
+        pushBoxY(arr, marker.x, marker.y + .04, marker.z, -.06, 0, -.28, .12, .07, .56, marker.angle, BLOCK.BEACON);
+      }
+      for (let i = 0; i < 3; i++) {
+        const rise = (time * .7 + i) % 3;
+        const width = .18 + rise * .14;
+        pushBoxY(arr, x, y + 2.8 + rise, z, -width, 0, -width, width * 2, .12, width * 2, time, BLOCK.BEACON);
+      }
+    }
     for (const c of c4Charges) {
       pushC4Charge(arr, c, c.y);
     }
@@ -4873,7 +5005,7 @@ function currentWaterIsDangerous() {
     const activeQuickGoal = Math.max(0, Math.floor(mission.quickGoal || 0));
     currentSeed = seed;
     mission.islandIndex = 0;
-    world = new Map();
+    world.fill(0);
     edits = new Map();
     loadedChunks = new Set();
     enemies = [];
@@ -4964,9 +5096,13 @@ function currentWaterIsDangerous() {
     // Center landmark and starting chunks.
     player.pos = [0.5, 18, 0.5];
     ensureChunks(true);
-    player.pos = [0.5, topSolidY(0, 0) + 2.2, 0.5];
+    mission.landingZone = findLandingZone();
+    mission.zoneMarkers = [];
+    mission.uplinkSeconds = 0;
+    extractionFlareTimer = 0;
+    const zone = mission.landingZone;
+    player.pos = [zone.x, zone.y + 1.2, zone.z];
     player.vel = [0, 0, 0];
-    ensureChunks(true);
     toxicBarrels = buildToxicBarrels();
     rebuildMeshes();
     mission.phase = PHASE_ZOMBIE_THREAT;
