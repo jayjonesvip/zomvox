@@ -90,11 +90,18 @@
     <div class="fieldSignal" id="fieldSignal"><i></i><span id="fieldStatusText">STANDBY</span></div>
   </div>
 </header>
+<div id="exfilHud" hidden>
+  <span class="exfilCompass" aria-hidden="true"><i id="exfilArrow"></i></span>
+  <div class="exfilSignal"><small>Extraction uplink</small><strong id="exfilReadout"></strong>
+    <div class="exfilTrack" aria-hidden="true"><i id="exfilFill"></i></div>
+  </div>
+</div>
 <div id="vignette"></div>
 <div id="atmosphereVignette"></div>
 <div id="damageFlash"></div>
 <div id="reticle"><div class="tick t"></div><div class="tick b"></div><div class="tick l"></div><div class="tick r"></div></div>
 <div id="crosshairFlash" aria-hidden="true"></div>
+<div id="threatDirection" aria-hidden="true" hidden></div>
 <div id="weaponPanel">
   <div id="bulletRack"></div>
   <div id="ammoReadout" aria-label="Ammo">
@@ -105,7 +112,7 @@
 <div id="perkHud" aria-label="Equipped perks" hidden></div>
 <div id="c4Hud" hidden><span class="c4HudLabel">C4</span><span id="c4HudCount">1</span><span class="c4HudHint">Press C to deploy</span></div>
 <div id="healthStatus">
-  <div class="healthTop"><span class="healthLabel">Health Status</span><span id="healthBigText">100%</span></div>
+  <div class="healthTop"><span class="healthLabel">Bite recovery</span><span id="healthBigText"></span></div>
   <div class="bigHealthBar"><div id="healthBigFill"></div></div>
 </div>
 <div id="missionPanel">

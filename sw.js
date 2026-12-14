@@ -1,4 +1,4 @@
-const CACHE_NAME = 'zomvox-pwa-2026-08-01-38';
+const CACHE_NAME = 'zomvox-pwa-2026-12-14-1';
 
 const APP_SHELL = [
   './',

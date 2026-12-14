@@ -36,7 +36,8 @@ ZomVox is listed on [IGDB](https://www.igdb.com/) and [DEAD.ARMY](https://dead.a
 - Player movement is clamped inside the generated world.
 - Targeted mesh rebuilding for world updates, pickups, C4, and enemy effects.
 - One-button Frontier Hunt loop with random biome selection and a random infected target from 20 to 40 kills.
-- Center combat HUD with a voxel zombie head countdown for infected remaining.
+- Extraction finale at the insertion point. Follow the cyan beacon and hold the uplink for eight seconds under pressure. Leaving range pauses the uplink, and returning resumes it.
+- The HUD tracks infected remaining and seconds until bite recovery. An amber chevron near the reticle points to the closest flanking infected within ten blocks and turns red inside four blocks.
 - Compact ammo HUD on desktop and mobile, plus a six-round blaster magazine with magazine-swap reloads, reserve ammo, recoil, and fire-rate cooldown.
 - Camo ammo pickups that add six rounds at a time, plus low-ammo mercy caches when reserve ammo hits zero.
 - Flat silver C4 proximity charges with blinking red dots, yellow hazard strips, one starting charge, and rare zombie drops.
@@ -67,7 +68,9 @@ flowchart TD
     E --> F[Gun unlocked immediately]
     F --> G[Clear infected countdown]
     G --> H{Target cleared?}
-    H -->|Cleared| I[Mission Command asks for next island]
+    H -->|Cleared| X[Return to the drop zone]
+    X --> Y[Hold uplink under pressure for eight seconds]
+    Y --> I[Extraction debrief]
     I -->|Yes| M[Extraction meter]
     M --> D
     I -->|No| B
@@ -99,7 +102,7 @@ Mobile is intended for landscape play.
 - Shoot button: fire after the gun is awarded
 - C4 button: place a proximity charge if equipped
 
-The mobile HUD is intentionally minimal. Health sits at the top left, ammo sits at the top right, and the old debug/status panel is removed so it does not block gameplay buttons.
+The mobile HUD shows the objective and bite recovery at the top left and ammo at the top right. During extraction the compass points toward the beacon and shows time remaining once inside its perimeter.
 
 ## Settings Menu
 
@@ -119,7 +122,7 @@ Common tuning options live in `config.js` under `window.ZOMVOX_CONFIG`. Edit tha
 
 ```js
 window.ZOMVOX_CONFIG = {
-  buildVersion: '2026.08.01.38',
+  buildVersion: '2026.12.14.1',
   initialSeed: 729641,
 
   environment: {
@@ -186,13 +189,15 @@ window.ZOMVOX_CONFIG = {
   mission: {
     insertionDropHeight: 30,
     insertionFallSpeed: 5.8,
-    firstWaveSize: 3
+    firstWaveSize: 3,
+    extractionSeconds: 8
   },
 
   comms: {
-    dropIn: 'You are on {islandName}. The mission is to kill {zombieTotal} infected.',
-    huntComplete: '{islandName} is clear. Ready for the next mission?',
-    bitten: 'You are bit. Keep distance and survive one minute to recover.',
+    dropIn: 'Clear {zombieTotal} infected on {islandName}, then return to the drop zone.',
+    extraction: 'Follow the beacon. Hold the drop zone for {extractionSeconds} seconds.',
+    huntComplete: 'Extraction confirmed. Ready for the next island?',
+    bitten: 'You’ve been bitten. Avoid another bite until you recover.',
     recovered: 'You are at full strength. Complete your objective.',
     death: 'Can you hear me? Do you want to keep going?',
     fewMore: 'Just a few more.',
@@ -240,7 +245,7 @@ Other sections in `config.js` expose safe defaults for:
 - `player`: collision size, one-block terrain auto-step height, camera step smoothing, starting health, starting ammo reserve, starting C4, respawn reserve floor, and low-health heartbeat threshold.
 - `weapon`: magazine size, magazine-swap reload time, fire cooldown, recoil, perk multipliers, and long-range kill distance.
 - `enemies`: base enemy cap, horde escalation values, purple spitter bile range, and close-range zombie moan radius/voice/timing controls.
-- `mission`: Frontier Hunt insertion drop timing and first wave size. The active hunt loop rolls random biome seeds and infected targets at runtime.
+- `mission` sets insertion timing, first wave size and the hold time in seconds for extraction.
 - `comms`: short Mission Command radio lines for drop-in, hunt-complete, bite, recovery, death, objective, long-range, and ammo-cache events. `dropIn` supports `{islandName}`, `{biome}`, and `{zombieTotal}` placeholders; `huntComplete` supports `{islandName}` and `{biome}`.
 - `pickups`: ammo and C4 pickup amounts/drop chances. Health pickups are intentionally disabled.
 - `timers`: revive meter duration, world rebuild meter duration, heartbeat interval, and day/night cycle length.
