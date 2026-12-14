@@ -252,6 +252,10 @@
   const WORLD_WIDTH = WORLD_MAX - WORLD_MIN + 1;
   const WORLD_HEIGHT = MAX_Y + 27; // Includes the cloud layer above playable terrain.
   const world = new Uint8Array(WORLD_WIDTH * WORLD_WIDTH * WORLD_HEIGHT);
+  // Keep the original generated cells for physics, shadows and navigation.
+  // The mesh pass substitutes one model per plant, including across chunk seams.
+  const plantCells = new Uint8Array(world.length);
+  const plantsByChunk = new Map();
   let edits = new Map();
   let loadedChunks = new Set();
   let currentChunkX = 999999;
@@ -313,7 +317,7 @@
     'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight',
     'Space', 'ShiftLeft', 'ShiftRight'
   ]);
-  const BUILD_VERSION = configString(CONFIG, 'buildVersion', '2026.12.14.6');
+  const BUILD_VERSION = configString(CONFIG, 'buildVersion', '2026.12.14.7');
   const COMMS_DROP_IN = configString(COMMS_CONFIG, 'dropIn', 'Clear {zombieTotal} infected on {islandName}, then return to the drop zone.');
   const COMMS_EXFIL = configString(COMMS_CONFIG, 'extraction', 'Follow the beacon. Hold the drop zone for {extractionSeconds} seconds.');
   const COMMS_HUNT_COMPLETE = configString(COMMS_CONFIG, 'huntComplete', 'Extraction confirmed. Ready for the next island?');
@@ -2070,6 +2074,24 @@
       if(t < 63.5) return vec3(.78, .31, .15);
       if(t < 64.5) return vec3(.24, .35, .38);
       if(abs(t - 66.0) < .5) return vec3(.52, .83, .9); /* window */
+      // Plant materials are visual only. See vegetation.js.
+      if(t < 67.5) return vec3(.55, .32, .16); /* bark */
+      if(t < 68.5) return vec3(.26, .225, .22); /* char */
+      if(t < 69.5) return vec3(.13, .47, .22); /* fern */
+      if(t < 70.5) return vec3(.28, .65, .18); /* leaf */
+      if(t < 71.5) return vec3(.58, .78, .16); /* new growth */
+      if(t < 72.5) return vec3(.45, .57, .17); /* moss */
+      if(t < 73.5) return vec3(.12, .38, .32); /* fir */
+      if(t < 74.5) return vec3(.29, .53, .39); /* juniper */
+      if(t < 75.5) return vec3(.24, .61, .30); /* cactus */
+      if(t < 76.5) return vec3(.38, .67, .23); /* desert lime */
+      if(t < 77.5) return vec3(1., .18, .28); /* coral */
+      if(t < 78.5) return vec3(1., .88, .54); /* pollen */
+      if(t < 79.5) return vec3(1., .51, .07); /* ochre */
+      if(t < 80.5) return vec3(.85, .83, .71); /* birch */
+      if(t < 81.5) return vec3(.7, .22, .065); /* russet */
+      if(t < 82.5) return vec3(.94, .43, .06); /* copper */
+      if(t < 83.5) return vec3(1., .71, .09); /* gold */
       return vec3(1.0, 0.45, 0.18); /* particles */
     }
     void main(){
@@ -2139,6 +2161,35 @@
       if(vType > 33.5 && vType < 34.5) color *= 0.88 + max(n.y, 0.0) * 0.16;
       if(vType > 34.5 && vType < 35.5) color *= 0.82 + step(0.58, hash(floor(vWorld.xz * 3.0 + vWorld.yy))) * 0.24;
       if(vType > 36.5 && vType < 38.5) color *= 0.82 + step(0.52, hash(floor(vWorld.xz * 7.0 + vWorld.yy))) * 0.30;
+      if(vType > 66.5 && vType < 83.5){
+        float across = vWorld.x + vWorld.z;
+        if(vType < 68.5){
+          vec2 grainCell = floor(vec2(across * 10., vWorld.y * .78));
+          color *= .69 + .55 * hash(grainCell);
+          if(abs(n.y) > .5) color *= 1.24;
+          if(vType > 67.5 && abs(n.y) < .5){
+            // Broken ember seams in scorched bark.
+            float band = floor(vWorld.y * 3.);
+            float seam = fract(across + .16 * hash(vec2(band, 7.)));
+            float heat = hash(vec2(floor(across), floor(vWorld.y * .87)));
+            if(seam < .046 && heat > .61) color = vec3(1.5, .31 + .11 * sin(uTime * 2. + band), .025);
+          }
+        } else if(abs(vType - 80.) < .5){
+          float knot = hash(floor(vec2(across * 2.3, vWorld.y * 9.)));
+          color *= 1. - .77 * step(.84, knot);
+        } else if(vType < 74.5 || vType > 80.5){
+          // Separate light-catching leaf clusters from the cooler undersides.
+          vec2 cell = floor(vec2(across + vWorld.y * .4, vWorld.y - vWorld.z) * 4.);
+          color *= .79 + .41 * hash(cell);
+          color += vec3(.065,.08,.012) * step(.84, hash(floor(cell * .5)));
+          color *= 1. + n.y * .16;
+        } else if(vType < 76.5 && abs(n.y) < .5){
+          float rib = across * 6.;
+          float spine = fract(vWorld.y * 3. + .5 * mod(floor(rib), 2.));
+          color *= .68 + .35 * step(.24, fract(rib));
+          if(abs(fract(rib) - .64) < .095 && abs(spine - .5) < .075) color = vec3(.9,.81,.46);
+        }
+      }
       float edge = gridLine(vUv);
       color *= mix(0.58, 1.0, edge);
       float sun = max(dot(n, normalize(uLightDir)), 0.0);
@@ -2157,6 +2208,10 @@
       if(vType > 56.5 && vType < 64.5){
         light = .34 + light * .61;
         if(abs(vType - 62.0) < .5) light = 1.24;
+      }
+      if(vType > 66.5 && vType < 83.5){
+        light = light * .83 + mix(.07, .19, uDay);
+        if(vType > 76.5 && vType < 79.5) light += .17;
       }
       color *= light * vShade;
       if(uFog > 0.5){
@@ -2263,15 +2318,18 @@
     if (y < 0 || y >= WORLD_HEIGHT || !inWorldXZ(x, z)) return 0;
     return world[blockIndex(x, y, z)];
   }
-  function genSetBlock(x, y, z, type) {
+  function genSetBlock(x, y, z, type, plant = false) {
     if (y < 0 || y >= WORLD_HEIGHT || !inWorldXZ(x, z)) return;
     const index = blockIndex(x, y, z);
-    if (!edits.has(index)) world[index] = type;
+    if (edits.has(index)) return;
+    world[index] = type;
+    plantCells[index] = plant ? 1 : 0;
   }
   function setBlock(x, y, z, type, persist = true) {
     if (y < 0 || y >= WORLD_HEIGHT || !inWorldXZ(x, z)) return;
     const index = blockIndex(x, y, z);
     world[index] = type;
+    plantCells[index] = 0;
     if (persist) edits.set(index, type);
   }
   function isSolidType(type) { return !!type && type !== BLOCK.WATER && type !== BLOCK.LEAF && type !== BLOCK.PINE_LEAF && type !== BLOCK.CLOUD; }
@@ -2694,44 +2752,52 @@
     return { top: beach ? BLOCK.SAND : (roll < .95 ? BLOCK.GRASS : (desert ? BLOCK.SAND : BLOCK.STONE)), near: beach ? BLOCK.SAND : BLOCK.DIRT };
   }
 
+  function plantBlock(x, y, z, type) {
+    genSetBlock(x, y, z, type, true);
+  }
+
   function growTree(x, h, z, trunkType = BLOCK.WOOD, withLeaves = true, trunkBase = 4, trunkRange = 3) {
     const trunk = trunkBase + Math.floor(seededHash(x + 11.2, z - 4.1) * trunkRange);
     const canopyY = h + Math.max(trunk, 6);
-    for (let y = 1; y <= canopyY - h; y++) genSetBlock(x, h + y, z, trunkType);
+    for (let y = 1; y <= canopyY - h; y++) plantBlock(x, h + y, z, trunkType);
     if (!withLeaves) {
       const armY = h + Math.max(5, trunk);
-      genSetBlock(x + (seededHash(x, z) > .5 ? 1 : -1), armY, z, trunkType);
-      genSetBlock(x, armY + 1, z + (seededHash(x + 9, z - 7) > .5 ? 1 : -1), trunkType);
-      return;
+      const xDir = seededHash(x, z) > .5 ? 1 : -1;
+      const zDir = seededHash(x + 9, z - 7) > .5 ? 1 : -1;
+      plantBlock(x + xDir, armY, z, trunkType);
+      plantBlock(x, armY + 1, z + zDir, trunkType);
+      return { x, h, z, height: canopyY - h, armY: armY - h, armX: xDir, armZ: zDir };
     }
     const crownY = canopyY;
     for (let dx = -2; dx <= 2; dx++) for (let dz = -2; dz <= 2; dz++) for (let dy = -1; dy <= 2; dy++) {
       const dist = Math.abs(dx) + Math.abs(dz) + Math.max(0, dy - 1);
       if (dist <= 4 && seededHash(x + dx * 19 + dy, z + dz * 23) > 0.08) {
         const bx = x + dx, by = crownY + dy, bz = z + dz;
-        if (!getBlock(bx, by, bz)) genSetBlock(bx, by, bz, BLOCK.LEAF);
+        if (!getBlock(bx, by, bz)) plantBlock(bx, by, bz, BLOCK.LEAF);
       }
     }
+    return { x, h, z, height: canopyY - h };
   }
 
   function growSaguaro(x, h, z) {
     const height = 4 + Math.floor(seededHash(x - 17, z + 21) * 3);
-    for (let y = 1; y <= height; y++) genSetBlock(x, h + y, z, BLOCK.CACTUS);
+    for (let y = 1; y <= height; y++) plantBlock(x, h + y, z, BLOCK.CACTUS);
     const armA = seededHash(x + 3, z - 8) > .5 ? 1 : -1;
     const armB = seededHash(x - 13, z + 5) > .5 ? 1 : -1;
     const yA = h + 2 + Math.floor(seededHash(x + 14, z + 14) * Math.max(1, height - 3));
     const yB = h + 2 + Math.floor(seededHash(x - 22, z - 19) * Math.max(1, height - 3));
-    genSetBlock(x + armA, yA, z, BLOCK.CACTUS);
-    genSetBlock(x + armA, yA + 1, z, BLOCK.CACTUS);
+    plantBlock(x + armA, yA, z, BLOCK.CACTUS);
+    plantBlock(x + armA, yA + 1, z, BLOCK.CACTUS);
     if (height > 5) {
-      genSetBlock(x, yB, z + armB, BLOCK.CACTUS);
-      genSetBlock(x, yB + 1, z + armB, BLOCK.CACTUS);
+      plantBlock(x, yB, z + armB, BLOCK.CACTUS);
+      plantBlock(x, yB + 1, z + armB, BLOCK.CACTUS);
     }
+    return { x, h, z, height, armA, armB: height > 5 ? armB : 0, yA: yA - h - 1, yB: yB - h - 1 };
   }
 
   function growPineTree(x, h, z) {
     const trunk = 4 + Math.floor(seededHash(x + 31, z - 13) * 3);
-    for (let y = 1; y <= trunk; y++) genSetBlock(x, h + y, z, BLOCK.WOOD);
+    for (let y = 1; y <= trunk; y++) plantBlock(x, h + y, z, BLOCK.WOOD);
     const baseY = h + 5;
     const topY = h + trunk + 2;
     for (let y = baseY; y <= topY; y++) {
@@ -2744,12 +2810,13 @@
           if (dx === 0 && dz === 0 && y <= h + trunk) continue;
           if (seededHash(x + dx * 17 + y, z + dz * 29) > 0.08) {
             const snowyTip = y >= topY - 1 && seededHash(x + dx * 11 + y * 3, z + dz * 13 - y) > .64;
-            genSetBlock(x + dx, y, z + dz, snowyTip ? BLOCK.SNOW : BLOCK.PINE_LEAF);
+            plantBlock(x + dx, y, z + dz, snowyTip ? BLOCK.SNOW : BLOCK.PINE_LEAF);
           }
         }
       }
     }
-    genSetBlock(x, topY + 1, z, BLOCK.SNOW);
+    plantBlock(x, topY + 1, z, BLOCK.SNOW);
+    return { x, h, z, height: trunk + 3 };
   }
 
   function growVoxelCloud(cx, cz) {
@@ -2885,6 +2952,8 @@
       }
     }
     if (biome === 'dustfield') stampDustfieldFeaturesForChunk(x0, z0);
+    const plants = [];
+    plantsByChunk.set(ck, plants);
     // Props are limited away from chunk borders so chunks can be generated/unloaded cleanly.
     for (let lx = 2; lx < CHUNK_SIZE - 2; lx++) {
       for (let lz = 2; lz < CHUNK_SIZE - 2; lz++) {
@@ -2893,20 +2962,17 @@
         if (h <= WATER_LEVEL + 1) continue;
         const propRoll = seededHash(x * 8.31, z * 3.77);
         if (biome === 'forest' && propRoll > 0.982) {
-          growTree(x, h, z, BLOCK.WOOD, true, 6, 3);
+          plants.push(growTree(x, h, z, BLOCK.WOOD, true, 6, 3));
         } else if (biome === 'dunes' && propRoll > 0.972) {
-          growSaguaro(x, h, z);
+          plants.push(growSaguaro(x, h, z));
         } else if (biome === 'dustfield' && propRoll > 0.994 && !dustfieldProtectedAt(x, z, 3)) {
-          growSaguaro(x, h, z);
-        } else if (biome === 'rocky' && propRoll > 0.992) {
-          //growTree(x, h, z, BLOCK.WOOD, true);
-          //no trees..
+          plants.push(growSaguaro(x, h, z));
         } else if (biome === 'swamp' && propRoll > 0.976) {
-          growTree(x, h, z, BLOCK.DEAD_WOOD, seededHash(x - 4, z + 8) > .35);
+          plants.push(growTree(x, h, z, BLOCK.DEAD_WOOD, seededHash(x - 4, z + 8) > .35));
         } else if (biome === 'ashlands' && propRoll > 0.982) {
-          growTree(x, h, z, BLOCK.DEAD_WOOD, false);
+          plants.push(growTree(x, h, z, BLOCK.DEAD_WOOD, false));
         } else if (biome === 'tundra' && propRoll > 0.984) {
-          growPineTree(x, h, z);
+          plants.push(growPineTree(x, h, z));
         }
       }
     }
@@ -2920,7 +2986,17 @@
         const rockThreshold = biome === 'rocky' ? 0.885 : (biome === 'tundra' ? 0.94 : 0.91);
         if ((rockyShore && h > WATER_LEVEL + 1 && rockNoise > 0.935) || (biomeRocks && rockNoise > rockThreshold)) {
           growRockCluster(x, h, z, rockNoise);
+          // Small, decorative junipers only grow on existing raised rock.
+          if (biome === 'rocky' && rockNoise > .968 && getBlock(x, h + 3, z) === BLOCK.STONE) {
+            plants.push({ x, h: h + 3, z });
+          }
         }
+      }
+    }
+    if (biome === 'rocky') {
+      // Neighboring rock clusters in this chunk can raise the same column.
+      for (const p of plants) {
+        while (getBlock(p.x, p.h + 1, p.z) === BLOCK.STONE) p.h++;
       }
     }
     if (seededHash(cx * 5.7 + 101, cz * 8.4 - 44) > 0.78) growVoxelCloud(cx, cz);
@@ -3253,11 +3329,13 @@
         for (let y = 0; y <= MAX_Y + 26; y++) {
           const type = getBlock(x, y, z);
           // The seats and baggage use solid cells but have open, custom meshes.
-          if (!type || type === createDustfieldTerminal.FURNITURE) continue;
+          if (!type || type === createDustfieldTerminal.FURNITURE || plantCells[blockIndex(x, y, z)]) continue;
           const arr = usesTransparentMesh(type) ? water : opaque;
           for (const f of faces) {
             const nt = getBlock(x + f.n[0], y + f.n[1], z + f.n[2]);
-            if (neighborHidesFace(type, nt)) continue;
+            // Draw the supporting face under roots even when the model tapers.
+            if (neighborHidesFace(type, nt) &&
+                !plantCells[blockIndex(x + f.n[0], y + f.n[1], z + f.n[2])]) continue;
             if (f.n[1] === 1 && !nt && isAutoStepSurface(type)) {
               // Pack occlusion into the fractional part of the material ID.
               const shade = groundShade(x, y, z);
@@ -3273,6 +3351,10 @@
         }
       }
     }
+    const ck = chunkKey(cx, cz);
+    for (const plant of plantsByChunk.get(ck) || []) {
+      buildIslandPlant(plant, biome, seededHash, opaque, detail, pushBox);
+    }
     // Batch the entire terminal trim once, even where its shell crosses chunks.
     if (biome === 'dustfield') {
       const plan = dustfieldPlan();
@@ -3280,7 +3362,6 @@
         plan.terminal.build(opaque, detail, pushBox);
       }
     }
-    const ck = chunkKey(cx, cz);
     disposeChunkMesh(ck);
     chunkMeshes.set(ck, {
       opaque: makeMesh(opaque), water: makeMesh(water),
@@ -5553,6 +5634,8 @@ function currentWaterIsDangerous() {
     attempt = activeQuickGoal ? H.start(activeQuickBiome, activeQuickGoal, dailyDay) : null;
     mission.islandIndex = 0;
     world.fill(0);
+    plantCells.fill(0);
+    plantsByChunk.clear();
     edits = new Map();
     loadedChunks = new Set();
     enemies = [];
