@@ -50,8 +50,8 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;600;700;800;900&display=swap" rel="stylesheet" />
 <link rel="preload" as="image" href="assets/zomvox-splash.png" />
-<link rel="stylesheet" href="styles.css" />
-<link rel="stylesheet" href="hud-theme.css" />
+<link rel="stylesheet" href="styles.css?v=2026.12.14.3" />
+<link rel="stylesheet" href="hud-theme.css?v=2026.12.14.3" />
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
@@ -204,31 +204,6 @@
   <button class="touchBtn" id="touchC4" type="button" aria-label="C4"></button>
   <button class="touchBtn" id="touchShoot" type="button" aria-label="Shoot"></button>
 </div>
-<div id="portraitBlock" aria-live="polite">
-  <div class="portraitBackdrop" aria-hidden="true">
-    <div class="portraitMoon"></div>
-    <div class="portraitZombie z1"><span></span></div>
-    <div class="portraitZombie z2"><span></span></div>
-    <div class="portraitGround"></div>
-  </div>
-  <div class="portraitContent">
-    <div class="portraitAppIconFrame" aria-hidden="true">
-      <img class="portraitAppIcon" src="assets/zomvox-logo-square.png" alt="" />
-    </div>
-    <div class="portraitHeroArt" aria-hidden="true">
-      <div class="rotateGlyph">
-        <div class="phoneShape"></div>
-        <div class="rotateArc"></div>
-      </div>
-    </div>
-    <div class="portraitKicker">Landscape Required</div>
-    <h2>Rotate to Play ZomVox</h2>
-    <p>Turn your phone sideways for fullscreen voxel zombie hunting.</p>
-    <div class="portraitCallout">Random Islands + Perks + C4 Await</div>
-    <div class="portraitPause">Hunt Paused</div>
-    <button id="portraitInstallCallout" class="portraitInstallCallout" type="button" hidden>+ Add to Desktop</button>
-  </div>
-</div>
 <div id="splash" aria-live="polite">
   <div class="splashLoad">
     <div class="splashVersion" id="splashVersion">Build</div>
@@ -242,6 +217,7 @@
     <p class="menuTagline">Kill zombies. Contain the infection.</p>
     <div class="startActions">
       <button id="play" class="startBtn primaryStart" type="button"><span>Start Hunt</span></button>
+      <button id="installApp" type="button" hidden>Install ZomVox</button>
     </div>
   </div>
   <button id="controlsButton" class="controlsButton" type="button" aria-label="Open controls">&#9000;</button>
@@ -263,8 +239,6 @@
         <div class="tip"><kbd>Swipe</kbd> aim</div>
         <div class="tip"><kbd>Red</kbd> shoot</div>
         <div class="tip"><kbd>C4</kbd> trap</div>
-        <div class="tip"><kbd>Yellow block</kbd> disables source</div>
-        <div class="tip"><kbd>Rotate</kbd> landscape</div>
       </div>
       <button id="controlsClose" class="quickBackBtn" type="button">Done</button>
     </div>
@@ -292,7 +266,7 @@
   </div>
   <button id="updateReload" type="button">Reload</button>
 </div>
-<script src="config.js"></script>
+<script src="config.js?v=2026.12.14.3"></script>
 <script src="sound.js"></script>
 <script src="audio/audio-config.js"></script>
 <script src="audio/dsp.js"></script>
@@ -303,7 +277,7 @@
 <script src="audio/ambience.js"></script>
 <script src="audio/index.js"></script>
 <script src="analytics.js"></script>
-<script src="blaster.js"></script>
-<script src="script.js"></script>
+<script src="blaster.js?v=2026.12.14.3"></script>
+<script src="script.js?v=2026.12.14.3"></script>
 </body>
 </html>

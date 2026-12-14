@@ -9,7 +9,7 @@
   }
   *{ box-sizing:border-box; }
   html,body{ margin:0; height:100%; overflow:hidden; background:#06111c; color:var(--text); font-family:"Orbitron", ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif; touch-action:none; }
-  #game{ position:fixed; inset:0; width:100vw; height:100vh; display:block; background:linear-gradient(#6fb1ff,#d7f0ff 45%,#8fc171); cursor:crosshair; touch-action:none; will-change:transform; }
+  #game{ position:fixed; inset:0; width:100%; height:100%; display:block; background:linear-gradient(#6fb1ff,#d7f0ff 45%,#8fc171); cursor:crosshair; touch-action:none; will-change:transform; }
   #vignette{ pointer-events:none; position:fixed; inset:0; box-shadow: inset 0 0 160px rgba(0,0,0,.55), inset 0 -95px 135px rgba(0,0,0,.25); mix-blend-mode:multiply; z-index:1; }
   #atmosphereVignette{ pointer-events:none; position:fixed; inset:0; z-index:2; opacity:.34; background:radial-gradient(circle at 50% 45%, rgba(255,255,255,.02) 0 28%, rgba(0,0,0,.12) 58%, rgba(0,0,0,.46) 100%); mix-blend-mode:multiply; }
   #damageFlash{ pointer-events:none; position:fixed; inset:0; background:radial-gradient(circle at 50% 48%, rgba(255,40,20,0) 0 30%, rgba(110,0,0,.22) 62%, rgba(0,0,0,.64) 100%); opacity:0; transition:opacity .26s; z-index:12; mix-blend-mode:multiply; }
@@ -330,47 +330,6 @@
   #touchC4::after{ content:attr(data-count); position:absolute; right:-4px; bottom:-4px; min-width:19px; height:19px; display:grid; place-items:center; border-radius:999px; color:#171204; font-size:10px; font-weight:1000; background:#ffe066; border:1px solid rgba(255,255,255,.42); box-shadow:0 4px 14px rgba(0,0,0,.38), 0 0 14px rgba(255,214,78,.28); }
   #touchC4.unavailable{ opacity:.42; filter:grayscale(.55); }
   #touchC4.unavailable::after{ content:"0"; background:#9aa4a0; color:#17201d; }
-  #portraitBlock{ position:fixed; inset:0; display:none; overflow:hidden; align-items:stretch; justify-content:center; text-align:center; padding:0; background:#000; color:#eaf7ff; z-index:40; font-weight:1000; letter-spacing:0; }
-  #portraitBlock::before{ content:""; position:absolute; inset:0; background:radial-gradient(circle at 50% 27%, rgba(145,243,110,.14), transparent 32%), radial-gradient(circle at 50% 70%, rgba(184,24,24,.16), transparent 42%), #000; }
-  #portraitBlock::after{ content:""; position:absolute; inset:0; background:linear-gradient(180deg, rgba(0,0,0,.1), rgba(0,0,0,.84)); }
-  .portraitBackdrop{ display:none; position:absolute; inset:0; z-index:1; pointer-events:none; }
-  .portraitMoon{ position:absolute; left:9vw; top:8dvh; width:54px; height:54px; transform:rotate(10deg); background:linear-gradient(135deg,#f6fbff,#b9d6f3); box-shadow:0 0 26px rgba(178,220,255,.58); clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%); opacity:.92; }
-  .portraitGround{ position:absolute; left:-8vw; right:-8vw; bottom:-3dvh; height:21dvh; background:linear-gradient(180deg, rgba(50,37,22,.12), rgba(16,12,9,.92)), repeating-linear-gradient(90deg, rgba(120,89,45,.55) 0 15px, rgba(70,60,46,.5) 15px 30px); clip-path:polygon(0 28%,9% 20%,17% 34%,28% 25%,38% 38%,51% 22%,62% 34%,72% 24%,82% 36%,92% 22%,100% 30%,100% 100%,0 100%); }
-  .portraitZombie{ position:absolute; width:58px; height:86px; opacity:.72; filter:drop-shadow(0 10px 18px rgba(0,0,0,.62)); }
-  .portraitZombie::before{ content:""; position:absolute; left:14px; top:0; width:32px; height:32px; background:#577e2f; border:3px solid rgba(0,0,0,.42); box-shadow:inset -7px -8px 0 rgba(0,0,0,.16); }
-  .portraitZombie::after{ content:""; position:absolute; left:9px; top:31px; width:42px; height:40px; background:#314b28; border:3px solid rgba(0,0,0,.42); box-shadow:inset -9px -8px 0 rgba(0,0,0,.18); }
-  .portraitZombie span{ position:absolute; left:22px; top:11px; width:6px; height:6px; background:#f2ff59; box-shadow:13px 0 0 #f2ff59, 0 0 12px rgba(214,255,68,.85), 13px 0 12px rgba(214,255,68,.85); z-index:1; }
-  .portraitZombie.z1{ left:7vw; bottom:11dvh; transform:rotate(-7deg) scale(.92); }
-  .portraitZombie.z2{ right:6vw; bottom:18dvh; transform:rotate(8deg) scale(.78); opacity:.54; }
-  .portraitContent{ position:relative; z-index:2; width:min(100%, 390px); min-height:100dvh; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:calc(22px + env(safe-area-inset-top)) 28px calc(24px + env(safe-area-inset-bottom)); text-shadow:0 3px 0 rgba(0,0,0,.8), 0 0 28px rgba(0,0,0,.55); }
-  .zomvoxLogo{ display:inline-flex; align-items:center; justify-content:center; gap:.08em; padding:.15em .18em .2em; color:#071508; font-weight:1000; line-height:.82; text-transform:uppercase; letter-spacing:0; background:linear-gradient(180deg,#e9ffd6,#91f36e 54%,#38b84f); border:2px solid rgba(255,255,255,.42); border-radius:8px; box-shadow:0 18px 46px rgba(0,0,0,.42), inset 0 2px 0 rgba(255,255,255,.5), inset 0 -7px 0 rgba(0,0,0,.16); text-shadow:0 1px 0 rgba(255,255,255,.35); transform:skew(-4deg); }
-  .zomvoxLogo b{ color:#fff4a8; text-shadow:0 2px 0 rgba(0,0,0,.44),0 0 18px rgba(255,230,109,.45); }
-  .portraitLogo{ font-size:clamp(42px, 13vw, 68px); }
-  .portraitAppIconFrame{ width:min(66vw, 270px); aspect-ratio:1; display:grid; place-items:center; margin:0 0 22px; border-radius:28px; background:rgba(255,255,255,.04); box-shadow:0 22px 70px rgba(0,0,0,.58),0 0 42px rgba(145,243,110,.13); }
-  .portraitAppIcon{ width:100%; height:100%; display:block; object-fit:cover; border-radius:28px; box-shadow:inset 0 0 0 1px rgba(255,255,255,.08); }
-  .portraitHeroArt{ position:relative; width:128px; height:92px; margin:0 0 16px; display:grid; place-items:center; filter:drop-shadow(0 18px 28px rgba(0,0,0,.55)); }
-  .portraitBigZombie{ position:absolute; left:50%; top:4px; width:128px; height:104px; transform:translateX(-50%) rotate(-3deg); background:#335f24; border:5px solid rgba(0,0,0,.62); box-shadow:inset -20px -22px 0 rgba(0,0,0,.18), inset 12px 10px 0 rgba(151,220,92,.18),0 0 32px rgba(255,31,31,.12); }
-  .portraitBigZombie::before{ content:""; position:absolute; left:17px; top:19px; width:25px; height:22px; background:#ff2d2d; box-shadow:67px 0 0 #ff2d2d,0 0 18px rgba(255,45,45,.86),67px 0 18px rgba(255,45,45,.86); }
-  .portraitBigZombie::after{ content:""; position:absolute; left:44px; top:70px; width:43px; height:14px; background:#050b05; box-shadow:inset 8px 0 0 #dfe4c9,inset -8px 0 0 #dfe4c9; }
-  .portraitBigZombie span{ position:absolute; right:-15px; top:-14px; width:34px; height:28px; background:#724420; border:4px solid rgba(0,0,0,.5); transform:rotate(8deg); }
-  .rotateGlyph{ position:relative; width:92px; height:92px; display:grid; place-items:center; filter:drop-shadow(0 12px 18px rgba(0,0,0,.6)); }
-  .phoneShape{ position:relative; width:38px; height:64px; border:4px solid #eaf7ff; border-radius:10px; background:linear-gradient(180deg, rgba(145,243,110,.16), rgba(0,0,0,.2)); box-shadow:inset 0 0 0 3px rgba(0,0,0,.35), 0 0 24px rgba(145,243,110,.22); animation:phoneRoll 1.8s ease-in-out infinite; }
-  .phoneShape::after{ content:""; position:absolute; left:50%; bottom:23px; width:8px; height:8px; transform:translateX(-50%); border-radius:50%; background:#eaf7ff; }
-  .rotateArc{ position:absolute; inset:3px; border-radius:50%; border:4px solid transparent; border-top-color:#ffd45d; border-right-color:#ffd45d; animation:arcSpin 1.8s ease-in-out infinite; }
-  .rotateArc::after{ content:""; position:absolute; right:5px; top:3px; width:0; height:0; border-top:7px solid transparent; border-bottom:7px solid transparent; border-left:11px solid #ffd45d; transform:rotate(38deg); }
-  .portraitKicker{ color:#91f36e; font-size:12px; font-weight:1000; letter-spacing:.24em; text-transform:uppercase; margin:0 0 10px; }
-  #portraitBlock h2{ width:min(100%, 360px); margin:0; color:#fff; font-size:clamp(38px, 10.8vw, 54px); line-height:.9; text-transform:uppercase; letter-spacing:0; font-weight:900; }
-  #portraitBlock p{ width:min(100%, 315px); margin:13px 0 18px; color:#d8e9ef; font-size:clamp(15px, 4.2vw, 18px); line-height:1.26; font-weight:800; }
-  .portraitTags{ display:none; width:min(100%, 330px); grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; margin:0 0 12px; }
-  .portraitTags span{ min-height:35px; display:grid; place-items:center; padding:5px 4px; border:1px solid rgba(145,243,110,.28); border-radius:6px; background:rgba(3,11,9,.62); color:#d9ffd0; font-size:9px; line-height:1.05; font-weight:1000; text-transform:uppercase; text-shadow:0 2px 0 rgba(0,0,0,.65); box-shadow:inset 0 1px 0 rgba(255,255,255,.08); }
-  .portraitCallout{ width:min(100%, 300px); color:#9eb2a8; background:transparent; border:0; border-radius:0; padding:0; box-shadow:none; font-size:clamp(11px,3.2vw,14px); line-height:1.25; letter-spacing:.12em; text-shadow:0 2px 0 rgba(0,0,0,.72); text-transform:uppercase; }
-  .portraitInstallCallout{ position:absolute; left:50%; bottom:calc(16px + env(safe-area-inset-bottom)); transform:translateX(-50%); appearance:none; border:1px solid rgba(145,243,110,.34); border-radius:999px; padding:8px 14px; color:#d9ffd0; background:rgba(4,10,8,.62); box-shadow:0 10px 28px rgba(0,0,0,.36), inset 0 1px 0 rgba(255,255,255,.12); font-size:11px; line-height:1; font-weight:1000; letter-spacing:.12em; text-transform:uppercase; text-shadow:0 2px 0 rgba(0,0,0,.68); }
-  .portraitInstallCallout[hidden]{ display:none; }
-  .portraitInstallCallout:active{ transform:translateX(-50%) translateY(1px); filter:brightness(1.12); }
-  .portraitPause{ display:none; margin-top:10px; color:#d7ffc7; font-size:12px; letter-spacing:.16em; text-transform:uppercase; }
-  body.portrait-paused .portraitPause{ display:block; }
-  @keyframes phoneRoll{ 0%,100%{ transform:rotate(0deg); } 48%,62%{ transform:rotate(90deg); } }
-  @keyframes arcSpin{ 0%,100%{ transform:rotate(-25deg); opacity:.85; } 50%{ transform:rotate(62deg); opacity:1; } }
   @media (max-width: 720px), (pointer: coarse){
     #menu{ padding:max(4px, env(safe-area-inset-top)) 6px max(4px, env(safe-area-inset-bottom)); align-items:center; }
     .card{ width:min(98vw, 640px); max-height:calc(100dvh - 10px); overflow:hidden; border-radius:14px; padding:10px 12px; }
@@ -508,21 +467,3 @@
   body.no-gun #crosshairFlash{ display:none !important; }
   body.action-mode #touchShoot{ color:#05220e; background:rgba(132,245,95,.58); border:1px solid rgba(220,255,200,.48); box-shadow:0 0 0 7px rgba(0,0,0,.18), 0 0 0 12px rgba(52,135,36,.54), 0 8px 26px rgba(0,0,0,.28), inset 0 2px 0 rgba(255,255,255,.28); font-size:11px; }
   body.action-mode #touchShoot.unavailable{ opacity:.42; filter:grayscale(.65); background:rgba(70,88,78,.44); box-shadow:0 0 0 7px rgba(0,0,0,.16), 0 0 0 12px rgba(40,60,45,.46), 0 8px 26px rgba(0,0,0,.24), inset 0 2px 0 rgba(255,255,255,.16); }
-  @media (orientation: portrait){
-    #portraitBlock{ display:flex; }
-  }
-  @media (orientation: portrait) and (max-height: 690px){
-    .portraitContent{ justify-content:center; padding-top:calc(16px + env(safe-area-inset-top)); }
-    .portraitAppIconFrame{ width:min(58vw, 210px); margin-bottom:17px; border-radius:22px; }
-    .portraitAppIcon{ border-radius:22px; }
-    .portraitHeroArt{ width:110px; height:78px; margin:0 0 12px; }
-    .portraitBigZombie{ width:116px; height:92px; }
-    .portraitBigZombie::before{ left:15px; top:17px; width:22px; height:19px; box-shadow:61px 0 0 #ff2d2d,0 0 16px rgba(255,45,45,.86),61px 0 16px rgba(255,45,45,.86); }
-    .portraitBigZombie::after{ left:40px; top:62px; width:38px; height:12px; }
-    .rotateGlyph{ width:76px; height:76px; }
-    .phoneShape{ width:30px; height:50px; border-width:4px; border-radius:9px; }
-    .phoneShape::after{ bottom:19px; width:6px; height:6px; }
-    #portraitBlock h2{ font-size:clamp(31px, 9vw, 44px); }
-    #portraitBlock p{ margin:9px 0 13px; font-size:13px; }
-    .portraitInstallCallout{ bottom:calc(12px + env(safe-area-inset-bottom)); padding:7px 12px; font-size:10px; }
-  }
