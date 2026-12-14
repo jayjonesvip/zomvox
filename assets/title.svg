@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 392 105">
+  <title>ZomVox</title>
+  <defs>
+    <linearGradient id="ivory" x2="0" y2="1">
+      <stop stop-color="#fffdeb"/><stop offset=".57" stop-color="#f6f5de"/><stop offset=".57" stop-color="#dfe2cf"/><stop offset="1" stop-color="#bec9bf"/>
+    </linearGradient>
+    <linearGradient id="lime" x2="0" y2="1">
+      <stop stop-color="#dcff70"/><stop offset=".57" stop-color="#98f148"/><stop offset=".57" stop-color="#75df3e"/><stop offset="1" stop-color="#4bb939"/>
+    </linearGradient>
+    <path id="o" fill-rule="evenodd" d="M0 9H8V0H49V9H57V70H49V79H8V70H0ZM20 18V61H37V18Z"/>
+    <g id="zom">
+      <path d="M0 0H56V23H48V33H40V43H32V53H24V61H56V79H0V57H7V47H15V37H23V27H31V18H0Z"/>
+      <use xlink:href="#o" x="62"/>
+      <path d="M125 79V0H145V10H153V22H161V10H169V0H189V79H170V38H165V50H150V38H144V79Z"/>
+    </g>
+    <g id="vox">
+      <path d="M195 0H215V44H221V55H228V44H234V0H254V51H247V65H240V79H209V65H202V51H195Z"/>
+      <use xlink:href="#o" x="260"/>
+      <path d="M323 0H345V19H351V26H355V19H361V0H382V24H375V34H367V45H375V55H382V79H361V61H355V54H351V61H345V79H323V55H331V45H338V34H331V24H323Z"/>
+    </g>
+    <g id="type"><use xlink:href="#zom"/><use xlink:href="#vox"/></g>
+  </defs>
+  <g transform="translate(5 6)">
+    <g fill="#091616" stroke="#091616" stroke-width="9">
+      <use xlink:href="#type" y="9"/><use xlink:href="#type"/>
+    </g>
+    <use xlink:href="#zom" y="8" fill="#506262"/>
+    <use xlink:href="#vox" y="8" fill="#21592a"/>
+    <use xlink:href="#zom" fill="url(#ivory)"/>
+    <use xlink:href="#vox" fill="url(#lime)"/>
+    <path fill="#fff" opacity=".58" d="M0 0H56V4H0ZM70 0H111V4H70ZM125 0H145V4H125ZM169 0H189V4H169ZM195 0H215V4H195ZM234 0H254V4H234ZM268 0H309V4H268ZM323 0H345V4H323ZM361 0H382V4H361Z"/>
+    <path fill="#102620" opacity=".23" d="M8 10h6v5H8zM42 64h9v4h-9zM66 44h6v6h-6zM72 50h4v4h-4zM104 17h9v6h-9zM127 61h5v8h-5zM180 39h6v5h-6zM199 33h5v5h-5zM204 38h7v8h-7zM234 8h7v8h-7zM271 62h8v6h-8zM303 33h5v6h-5zM308 39h7v4h-7zM352 43h6v6h-6zM362 67h7v6h-7z"/>
+  </g>
+</svg>

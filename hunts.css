@@ -132,16 +132,9 @@ body:has(.hasReport) :is(#toast,#mobileControls,#popFeed) { visibility: hidden; 
   #recordPages { padding: 10px; }
   #recordBests { font-size: 9px; }
 }
-@media (max-height: 670px) and (orientation: portrait) {
-  #mainMenuCard::before { width: min(72vw, 39dvh); }
-  #mainMenuCard .menuTagline { margin-bottom: 12px; }
-}
 @media (max-height: 540px) {
-  #menu { padding: 4px; align-items: center; }
-  #mainMenuCard { transform: none; min-height: 0; padding: 0; }
-  #mainMenuCard::before { display: none; }
-  #mainMenuCard h1 { font-size: clamp(32px, 14vh, 62px); margin: 0 0 10px; }
-  #mainMenuCard .menuTagline { margin: 0 0 10px; }
+  #mainMenuCard h1 { max-width: min(104dvh, 345px); }
+  #mainMenuCard .menuTagline { margin: 0 0 12px; font-size: 10px; }
   #mainMenuCard .startActions { gap: 6px; max-width: min(410px, 76vw); }
   #mainMenuCard .startBtn { min-height: 44px; padding: 6px; }
   #dailyHunt:not([hidden]) { min-height: 52px; padding-block: 5px; }
@@ -203,4 +196,49 @@ body:has(.hasReport) :is(#toast,#mobileControls,#popFeed) { visibility: hidden; 
 .hasReport.canBank #huntDecline { color: #ffe5af; border-color: #ebbb5faa; }
 @media (max-width: 355px) {
   .hasReport :is(#huntAccept,#huntDecline) { font-size: 11px; letter-spacing: 0; }
+}
+
+/* Keep the title and actions clear of the approaching horde. */
+#menu:not(.quick-select) { align-items: center; }
+#mainMenuCard .menuTagline { font-family: system-ui, sans-serif; }
+@media (orientation: landscape) and (max-width: 880px) {
+  #menu, #splash { --title-width: clamp(260px, 41vw, 360px); }
+  #mainMenuCard .startActions { width: 100%; }
+  #dailyHunt:not([hidden]) { padding-inline: 10px; gap: 7px; font-size: 13px; }
+  #dailyClock { font-size: 10px; }
+  #dailyDetails { font-size: 11px; }
+  #mainMenuCard .menuTools button { padding: 5px; font-size: 10px; }
+  #menu .controlsButton { left: auto; right: calc(74px + env(safe-area-inset-right)); }
+}
+@media (orientation: landscape) and (max-height: 360px) {
+  #mainMenuCard .menuTagline { display:none; }
+  #mainMenuCard h1 { max-width: 78dvh; }
+}
+@media (orientation: portrait) {
+  #menu:not(.quick-select) {
+    justify-content: center;
+    padding: max(5dvh,env(safe-area-inset-top)) 0 calc(12px + env(safe-area-inset-bottom));
+    background: linear-gradient(0deg,#010707 0%,#031011dd 17%,transparent 43%,transparent 73%,#07122088),
+                var(--island-scene) center/cover;
+  }
+  #splash::before { background-position:center; }
+  #splash::after { background:linear-gradient(0deg,#010707 0%,transparent 43%,transparent 71%,#07122099); }
+  .splashTitle, .splashLoad { left:50%; }
+  .splashTitle { width:min(87vw,43dvh); top:max(7dvh,env(safe-area-inset-top)); bottom:auto; }
+  .splashLoad { top:auto; bottom:calc(6dvh + env(safe-area-inset-bottom)); width:min(85vw,390px); max-width:none; }
+  #mainMenuCard { display:flex; flex-direction:column; width:100%; height:100%; align-items:center; }
+  #mainMenuCard h1 { width:min(86vw,43dvh); margin:0 auto 7px; }
+  #mainMenuCard .menuTagline { font-size:clamp(9px,2.55vw,14px); margin:0; }
+  #mainMenuCard .startActions { width:min(88vw,440px); margin:auto auto 0; gap:clamp(6px,1dvh,12px); }
+  #mainMenuCard .menuTools { width: min(100%,calc(100vw - 138px)); margin:auto; }
+  #menu .controlsButton, #menu .settingsGear { bottom:calc(12px + env(safe-area-inset-bottom)); width:44px; height:44px; }
+  #menu .controlsButton { left:14px; }
+  #menu .settingsGear { right:14px; }
+  #mainMenuCard .menuTools button { min-height:44px; }
+}
+@media (orientation: portrait) and (max-height: 680px) {
+  #mainMenuCard .startBtn, #dailyHunt:not([hidden]) { min-height: 46px; padding-block:5px; }
+  #mainMenuCard .menuTools { flex-wrap:nowrap; }
+  #mainMenuCard .menuTools #recordsButton { flex:initial; }
+  #mainMenuCard .menuTools button { font-size:9px; padding:3px; }
 }

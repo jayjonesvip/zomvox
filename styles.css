@@ -280,11 +280,13 @@
   #objectiveBriefing button,
   #deathOverlay button,
   #updatePrompt button{ clip-path:none; }
+  :root{ --island-scene:url("assets/island-wide.jpg"); }
+  @media (orientation: portrait){ :root{ --island-scene:url("assets/island-tall.jpg"); } }
   #splash{ position:fixed; inset:0; z-index:35; overflow:hidden; background:#02070b; transition:opacity .38s ease, visibility .38s ease; }
   #splash.hide{ opacity:0; visibility:hidden; pointer-events:none; }
-  #splash::before{ content:""; position:absolute; inset:-3%; background:url("assets/zomvox-splash.png") center/cover no-repeat; filter:saturate(1.06) contrast(1.02); transform-origin:58% 46%; animation:splashDrift 8s ease-in-out infinite alternate; will-change:transform; }
+  #splash::before{ content:""; position:absolute; inset:-3%; background:var(--island-scene) 65% center/cover no-repeat; filter:saturate(1.06) contrast(1.02); transform-origin:58% 46%; animation:splashDrift 8s ease-in-out infinite alternate; will-change:transform; }
   #splash::after{ content:""; position:absolute; inset:0; background:linear-gradient(90deg, rgba(0,0,0,.22), rgba(0,0,0,.02) 46%, rgba(0,0,0,.5)), linear-gradient(0deg, rgba(0,0,0,.28), rgba(0,0,0,0) 44%); }
-  .splashLoad{ position:absolute; right:calc(24px + env(safe-area-inset-right)); bottom:calc(24px + env(safe-area-inset-bottom)); width:min(360px, calc(100vw - 48px)); z-index:1; padding:12px; border:1px solid rgba(255,255,255,.2); border-radius:8px; background:rgba(3,8,12,.62); box-shadow:0 18px 48px rgba(0,0,0,.45); backdrop-filter:blur(8px); }
+  .splashLoad{ position:absolute; width:min(360px, calc(100vw - 48px)); z-index:1; padding:12px; border:1px solid rgba(255,255,255,.2); border-radius:8px; background:rgba(3,8,12,.62); box-shadow:0 18px 48px rgba(0,0,0,.45); backdrop-filter:blur(8px); }
   .splashVersion{ color:#a8becd; font-size:11px; font-weight:900; letter-spacing:.12em; text-transform:uppercase; text-shadow:0 2px 8px rgba(0,0,0,.75); margin-bottom:5px; }
   .splashStatus{ color:#eaf7ff; font-size:13px; font-weight:900; letter-spacing:.04em; text-transform:uppercase; text-shadow:0 2px 8px rgba(0,0,0,.75); margin-bottom:8px; }
   .splashMeter{ height:12px; overflow:hidden; border-radius:999px; border:1px solid rgba(255,255,255,.22); background:rgba(0,0,0,.5); box-shadow:inset 0 2px 8px rgba(0,0,0,.42); }
@@ -355,7 +357,7 @@
     .controlsGrid .tip{ padding:6px 7px; font-size:11px; }
     .deathUnlocks{ font-size:10px; padding:6px 8px; margin-bottom:7px; }
     .quickBackBtn{ margin-top:8px; padding:7px 14px; font-size:10px; }
-    .splashLoad{ right:calc(12px + env(safe-area-inset-right)); bottom:calc(12px + env(safe-area-inset-bottom)); width:min(300px, calc(100vw - 24px)); padding:9px; }
+    .splashLoad{ width:min(300px, calc(100vw - 24px)); padding:9px; }
     .splashVersion{ font-size:9px; margin-bottom:4px; }
     .splashStatus{ font-size:11px; margin-bottom:6px; }
     .splashMeter{ height:10px; }

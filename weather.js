@@ -52,7 +52,7 @@ function createIslandWeather(gl, createProgram, roll) {
 
   function update(run, seed, daylight, sky, horizon) {
     intensity = 0;
-    if (!run) return;
+    if (!run) return intensity;
     climate = climates[run.biome] || rain;
     time = run.seconds;
     // Calm intervals separate passing showers, flurries or gusts.
@@ -65,6 +65,7 @@ function createIslandWeather(gl, createProgram, roll) {
       sky[i] += (target - sky[i]) * intensity * .72;
       horizon[i] += (target - horizon[i]) * intensity * .42;
     }
+    return intensity;
   }
 
   // Draw after the terrain with depth testing and alpha blending already enabled.

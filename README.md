@@ -10,6 +10,12 @@
 
 The game runs directly in the browser with WebGL. There is no build step, package install, bundler, backend, or asset pipeline required.
 
+## Island skies and infected
+
+The sky uses a single procedural cloud texture and each island's own palette. Weather changes the cloud cover and sunlight. Tundra has an aurora after dark. The original world cells and day cycle are preserved.
+
+The infected renderer uses the existing movement and attack poses. Small details drop out with distance. The lobby and splash use portrait and landscape captures of Forest Island with the HUD hidden.
+
 ## Play
 
 Open `index.html` in a modern browser with WebGL enabled.
@@ -182,7 +188,7 @@ Common tuning options live in `config.js` under `window.ZOMVOX_CONFIG`. Edit tha
 
 ```js
 window.ZOMVOX_CONFIG = {
-  buildVersion: '2026.12.14.9',
+  buildVersion: '2026.12.14.10',
   initialSeed: 729641,
 
   environment: {
