@@ -50,9 +50,9 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;600;700;800;900&display=swap" rel="stylesheet" />
 <link rel="preload" as="image" href="assets/zomvox-splash.png" />
-<link rel="stylesheet" href="styles.css?v=2026.12.14.4" />
-<link rel="stylesheet" href="hud-theme.css?v=2026.12.14.4" />
-<link rel="stylesheet" href="hunts.css?v=2026.12.14.4" />
+<link rel="stylesheet" href="styles.css?v=2026.12.14.5" />
+<link rel="stylesheet" href="hud-theme.css?v=2026.12.14.5" />
+<link rel="stylesheet" href="hunts.css?v=2026.12.14.5" />
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
@@ -92,9 +92,14 @@
   </div>
 </header>
 <div id="exfilHud" hidden>
-  <span class="exfilCompass" aria-hidden="true"><i id="exfilArrow"></i></span>
-  <div class="exfilSignal"><small>Extraction uplink</small><strong id="exfilReadout"></strong>
-    <div class="exfilTrack" aria-hidden="true"><i id="exfilFill"></i></div>
+  <svg id="exfilRing" viewBox="0 0 72 72" aria-hidden="true">
+    <circle cx="36" cy="36" r="32" />
+    <circle id="exfilFill" cx="36" cy="36" r="32" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100" />
+  </svg>
+  <div class="exfilSignal">
+    <span class="exfilCompass" aria-hidden="true"><i id="exfilArrow"></i></span>
+    <span class="exfilCopy"><strong id="exfilReadout" role="status"></strong><small id="exfilHint"></small></span>
+    <b id="exfilValue"></b>
   </div>
 </div>
 <div id="vignette"></div>
@@ -149,6 +154,11 @@
       </div>
       <div id="resultStats"></div>
       <div id="commendations"></div>
+      <div id="xpReward">
+        <strong id="earnedXP"></strong><span id="earnedRank"></span>
+        <progress id="earnedMeter" max="1" aria-label="Rank progress"></progress>
+        <div id="chainMessage"></div>
+      </div>
       <div class="reportTools">
         <button type="button" id="scoreButton" aria-expanded="false" aria-controls="scoreInfo">Scoring</button>
         <button type="button" id="shareResult">Share result</button>
@@ -241,7 +251,7 @@
         <span id="dailyClock"></span>
       </button>
       <div class="menuTools">
-        <button id="recordsButton" type="button">Survivor Record</button>
+        <button id="recordsButton" type="button"><span id="menuRank"></span>Survivor Record</button>
         <button id="installApp" type="button" hidden>Install ZomVox</button>
       </div>
     </div>
@@ -251,6 +261,11 @@
       <button type="button" id="recordsClose" aria-label="Close record" autofocus>×</button>
     </header>
     <div id="recordPages">
+      <section id="careerRank">
+        <strong id="rankName"></strong><span id="rankXP"></span>
+        <progress id="rankMeter" max="1" aria-label="Rank progress"></progress>
+        <div id="rankDetail"></div>
+      </section>
       <div id="recordTotals"></div>
       <h3>Personal bests</h3><div id="recordBests"></div>
       <h3 id="relicProgress"></h3>
@@ -296,6 +311,8 @@
         <label class="setting"><input id="settingControls" type="checkbox" checked />Controls</label>
         <label class="setting"><input id="settingSound" type="checkbox" checked />Sounds</label>
         <label class="setting"><input id="settingAmbient" type="checkbox" checked />Ambient</label>
+        <label class="setting"><input id="settingWeather" type="checkbox" checked />Weather</label>
+        <label class="setting" id="hapticsOption" hidden><input id="settingHaptics" type="checkbox" />Haptics</label>
         <label class="setting"><input id="settingFullscreen" type="checkbox" checked />Fullscreen</label>
       </div>
       <button id="settingsClose" class="quickBackBtn" type="button">Done</button>
@@ -309,7 +326,7 @@
   </div>
   <button id="updateReload" type="button">Reload</button>
 </div>
-<script src="config.js?v=2026.12.14.4"></script>
+<script src="config.js?v=2026.12.14.5"></script>
 <script src="sound.js"></script>
 <script src="audio/audio-config.js"></script>
 <script src="audio/dsp.js"></script>
@@ -320,9 +337,10 @@
 <script src="audio/ambience.js"></script>
 <script src="audio/index.js"></script>
 <script src="analytics.js"></script>
-<script src="blaster.js?v=2026.12.14.4"></script>
-<script src="hunts.js?v=2026.12.14.4"></script>
-<script src="hunt-ui.js?v=2026.12.14.4"></script>
-<script src="script.js?v=2026.12.14.4"></script>
+<script src="blaster.js?v=2026.12.14.5"></script>
+<script src="hunts.js?v=2026.12.14.5"></script>
+<script src="hunt-ui.js?v=2026.12.14.5"></script>
+<script src="weather.js?v=2026.12.14.5"></script>
+<script src="script.js?v=2026.12.14.5"></script>
 </body>
 </html>

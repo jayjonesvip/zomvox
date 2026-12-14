@@ -6,8 +6,13 @@ function createHuntUI({ record, label, clock, url, legacy, sound }) {
   const report = $('huntReport');
   let shareText = '';
   let saved = true;
+  let noticeUntil = 0;
+
+  const factor = length => H.multiplier(length).toFixed(2).replace(/0$/, '').replace(/\.0$/, '') + '×';
+  const rankLabel = rank => 'Lv ' + rank.level + ' · ' + rank.name;
 
   function menu() {
+    if (performance.now() >= noticeUntil) $('menuRank').textContent = rankLabel(H.rank(record.xp));
     const now = Date.now();
     const day = H.dayAt(now);
     const island = H.daily(day);
@@ -36,6 +41,12 @@ function createHuntUI({ record, label, clock, url, legacy, sound }) {
 
   function records() {
     const r = record;
+    const rank = H.rank(r.xp);
+    $('rankName').textContent = rankLabel(rank);
+    $('rankXP').textContent = r.xp.toLocaleString() + ' XP';
+    $('rankMeter').value = rank.progress;
+    $('rankDetail').textContent = rank.remaining + ' XP to level ' + (rank.level + 1) +
+      ' · Best extraction chain ' + r.bestChain;
     const pct = (n, total) => total ? Math.round(100 * n / total) + '%' : '—';
     const grade = score => score ? H.gradeOf(score) : '—';
     const islands = Object.values(r.islands);
@@ -70,7 +81,7 @@ function createHuntUI({ record, label, clock, url, legacy, sound }) {
     $('recordPages').scrollTop = 0;
   }
 
-  function result(r, news) {
+  function result(r, news, rewards) {
     const isDaily = r.day !== null;
     const name = label(r.biome) + ' Island';
     const streak = isDaily ? H.streak(record, r.day) : 0;
@@ -80,6 +91,7 @@ function createHuntUI({ record, label, clock, url, legacy, sound }) {
     ];
     report.hidden = false;
     $('huntDecisionOverlay').classList.add('hasReport');
+    $('huntDecisionOverlay').classList.toggle('canBank', !!rewards.length);
     $('huntDecisionOverlay').querySelector('.huntDecisionCard').scrollTop = 0;
     $('huntDecisionOverlay').querySelector('.briefingTopline').textContent = r.won ? 'Extraction complete' : 'Signal lost';
     $('gradeStamp').classList.toggle('failed', !r.won);
@@ -100,14 +112,28 @@ function createHuntUI({ record, label, clock, url, legacy, sound }) {
         '/15 · Health ' + health + '/15 · Speed ' + speed + '/10 · No revives ' + revive +
         '/5. Full speed points within ' + clock(30 + 5 * r.goal) + '.'
       : 'Extract to earn points. Reviving keeps the hunt and its statistics going.';
+    const rank = H.rank(record.xp);
+    const { base, length, bonus, firstDaily, lost, promoted } = rewards;
+    $('earnedXP').textContent = '+' + base + ' XP' + (promoted ? ' · Rank up' : '');
+    $('earnedRank').textContent = rankLabel(rank);
+    $('earnedMeter').value = rank.progress;
+    $('chainMessage').textContent = length
+      ? 'Chain ' + length + ' · ' + factor(length) + ' XP · +' + bonus + ' bonus. Bank or risk ' + record.pendingXP + ' XP.'
+      : lost ? 'Chain ended · ' + lost + ' bonus XP lost'
+      : firstDaily ? 'Includes 50 XP for your first daily win'
+      : rank.remaining + ' XP until the next level';
+    $('scoreInfo').textContent += ' XP = 2 per infected + 5 per crate + grade points.' +
+      (isDaily ? ' First daily win adds 50 XP.' : ' Each extraction adds 25% up to 2×. Only the bonus is at risk.');
     const lines = [isDaily ? 'ZomVox Daily · ' + H.dateLabel(r.day) : 'ZomVox · Frontier Hunt',
       name + ' · Grade ' + r.grade + ' · ' + r.score + '/100',
       stats.map(([key,value]) => key + ' ' + value).join(' · '), honors.join(' · '),
+      rankLabel(rank) + ' · +' + base + ' XP',
+      length ? 'Extraction chain · ' + length + ' · ' + factor(length) : '',
       streak ? 'Daily streak · ' + streak : '', url()];
     shareText = lines.filter(Boolean).join('\n');
     $('shareResult').textContent = 'Share result';
-    $('huntAccept').textContent = isDaily ? 'Retry daily' : r.won ? 'Next island' : 'New hunt';
-    $('huntDecline').textContent = 'Return to base';
+    $('huntAccept').textContent = isDaily ? 'Retry daily' : length ? 'Next island · ' + factor(length + 1) : 'New hunt';
+    $('huntDecline').textContent = length ? 'Bank & exit' : 'Return to base';
   }
 
   $('scoreButton').onclick = () => {
@@ -140,11 +166,15 @@ function createHuntUI({ record, label, clock, url, legacy, sound }) {
   }, 1000);
   return {
     menu, result,
+    bankNotice(message) {
+      noticeUntil = performance.now() + 3000;
+      $('menuRank').textContent = message;
+    },
     setSaved(ok) { saved = ok; },
     clear() {
       report.hidden = true;
       $('huntDecisionOverlay').querySelector('.briefingTopline').textContent = 'Mission Command';
-      $('huntDecisionOverlay').classList.remove('hasReport');
+      $('huntDecisionOverlay').classList.remove('hasReport','canBank');
     }
   };
 }

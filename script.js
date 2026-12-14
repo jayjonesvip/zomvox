@@ -41,6 +41,9 @@
   const exfilArrow = $('exfilArrow');
   const exfilReadout = $('exfilReadout');
   const exfilFill = $('exfilFill');
+  const exfilValue = $('exfilValue');
+  const exfilHint = $('exfilHint');
+  const pickupBoost = $('pickupBoost');
   const threatDirection = $('threatDirection');
   const streakHud = $('streakHud');
   const streakText = $('streakText');
@@ -109,6 +112,9 @@
   const settingSound = $('settingSound');
   const settingAmbient = $('settingAmbient');
   const settingFullscreen = $('settingFullscreen');
+  const settingWeather = $('settingWeather');
+  const settingHaptics = $('settingHaptics');
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   const updatePrompt = $('updatePrompt');
   const updateReload = $('updateReload');
 
@@ -307,7 +313,7 @@
     'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight',
     'Space', 'ShiftLeft', 'ShiftRight'
   ]);
-  const BUILD_VERSION = configString(CONFIG, 'buildVersion', '2026.12.14.4');
+  const BUILD_VERSION = configString(CONFIG, 'buildVersion', '2026.12.14.5');
   const COMMS_DROP_IN = configString(COMMS_CONFIG, 'dropIn', 'Clear {zombieTotal} infected on {islandName}, then return to the drop zone.');
   const COMMS_EXFIL = configString(COMMS_CONFIG, 'extraction', 'Follow the beacon. Hold the drop zone for {extractionSeconds} seconds.');
   const COMMS_HUNT_COMPLETE = configString(COMMS_CONFIG, 'huntComplete', 'Extraction confirmed. Ready for the next island?');
@@ -1317,6 +1323,12 @@
   let regularPerks = null;
   let attempt = null;
   let report = null;
+  let chain = null;
+  // On reload, bank the last completed report unless the player already chose to continue.
+  if (H.bank(career)) {
+    saveCareer();
+    huntUI.menu();
+  }
   let crates = [];
 
   function saveCareer() {
@@ -1343,9 +1355,9 @@
     const result = H.evaluate({ ...attempt, kills: player.kills, headshots: player.headshots,
       revives: player.deaths, wounded: player.woundRecoveryTimer > 0 }, won);
     attempt = null;
-    const news = H.saveResult(career, result);
+    report = { result, ...H.saveResult(career, result, chain) };
+    chain = null;
     saveCareer();
-    report = { result, news };
   }
 
   function leaveDaily() {
@@ -1614,7 +1626,7 @@
     const won = report.result.won;
     showRadioDecisionPrompt(won ? 'Extracted' : 'Signal lost', '', '', 0);
     hideRadioComms();
-    huntUI.result(report.result, report.news);
+    huntUI.result(report.result, report.news, report.rewards);
   }
 
   function beginHuntCompleteDecision() {
@@ -1639,6 +1651,10 @@
   }
 
   function beginExtractionRedeploy() {
+    if (report.rewards.length) {
+      chain = H.continueChain(career, report.rewards.length);
+      saveCareer();
+    }
     const next = chooseNextHunt();
     trackHuntStarted(next);
     hideHuntDecisionOverlay();
@@ -1667,8 +1683,15 @@
     mission.huntDecisionTimer = 0;
     mission.huntDecisionShown = false;
     document.body.classList.remove('hunt-complete-fade');
+    const oldLevel = H.rank(career.xp).level;
+    const banked = H.bank(career);
+    if (banked) saveCareer();
     leaveDaily();
     returnToMainMenu('Returning to base.');
+    if (banked) {
+      const rank = H.rank(career.xp);
+      huntUI.bankNotice(rank.level > oldLevel ? 'Rank up · ' + rank.name : '+' + banked + ' XP banked');
+    }
   }
 
   function acceptHuntDecision() {
@@ -1805,7 +1828,28 @@
     updateInstallButton();
   }
 
+  function vibrate(pattern) {
+    if (!settingHaptics.checked || document.hidden || typeof navigator.vibrate !== 'function') return;
+    try { navigator.vibrate(pattern); } catch (_) { /* Unsupported in some embedded browsers. */ }
+  }
+
   function initSettings() {
+    const supportsHaptics = touchMode && typeof navigator.vibrate === 'function';
+    $('hapticsOption').hidden = !supportsHaptics;
+    settingHaptics.checked = supportsHaptics && !reducedMotion.matches;
+    settingWeather.checked = !reducedMotion.matches;
+    for (const input of [settingWeather, settingHaptics]) {
+      if (input === settingHaptics && !supportsHaptics) continue;
+      const key = 'zomvox.' + input.id;
+      try {
+        const saved = localStorage.getItem(key);
+        if (saved !== null) input.checked = saved === 'true';
+      } catch (_) {}
+      input.addEventListener('change', () => {
+        try { localStorage.setItem(key, String(input.checked)); } catch (_) {}
+        if (input === settingHaptics) vibrate(18);
+      });
+    }
     settingFullscreen.checked = touchMode;
     [settingHealth, settingAmmo, settingControls, settingSound, settingAmbient].forEach(el => {
       el.addEventListener('change', applySettings);
@@ -2127,6 +2171,7 @@
     waterStyle: gl.getUniformLocation(voxelProgram, 'uWaterStyle')
   };
   const dynamicBuffer = gl.createBuffer();
+  const weather = createIslandWeather(gl, createProgram, H.roll);
 
   function mat4Perspective(fovy, aspect, near, far) {
     const f = 1 / Math.tan(fovy / 2);
@@ -2401,6 +2446,7 @@
 
   function openCrate(box) {
     box.opened = .001;
+    vibrate(12);
     attempt.crates++;
     const tier = box.tier;
     let reward;
@@ -3372,7 +3418,7 @@
     player.vel = [0, 0, 0];
     player.grounded = true;
     sound('land', 1, 1, { surface: playerAudioSurface(), gait: 'land' });
-    popMessage('TOUCHDOWN', 'pickup small');
+    popMessage(chain ? 'CHAIN ' + (chain.length + 1) + ' · ' + H.multiplier(chain.length + 1) + '× XP' : 'TOUCHDOWN', 'pickup small');
     showRadioComms(formatCommsMessage(COMMS_DROP_IN), 4.8);
     window.ZomVoxAnalytics?.levelStart(currentLocationLabel(), analyticsContext({
       hunt_number: analyticsState.huntStarts
@@ -3828,6 +3874,7 @@
     }
     player.invuln = .45;
     if (attempt) attempt.damage += Math.max(0, before - Math.max(0, player.health));
+    vibrate(player.health <= 0 ? [45, 45, 65] : 27);
     pulseDamage();
     shakeScreen();
     if (impactSound) sound(impactSound);
@@ -4846,14 +4893,34 @@
   function updateUplink(dt) {
     if (mission.completed) return;
     emitExtractionFlare(dt);
-    if (!inLandingZone()) return;
+    const inside = inLandingZone();
+    if (inside !== mission.wasInside) {
+      mission.wasInside = inside;
+      if (inside) {
+        if (mission.uplinkSeconds > 0) sound('wave', .6);
+        vibrate(32);
+      } else {
+        vibrate([15, 40, 15]);
+        sound('confirm', .7);
+      }
+    }
+    if (!inside) return;
     if (mission.uplinkSeconds === 0) {
       sound('wave');
       const freeSlots = ENEMY_CAP + hordeLevel * HORDE_CAP_BONUS - enemies.length;
       for (let i = 0; i < Math.min(2, freeSlots); i++) spawnEnemy(true);
     }
+    const before = secondsLeft();
     mission.uplinkSeconds = Math.min(EXFIL_SECONDS, mission.uplinkSeconds + dt);
     if (mission.uplinkSeconds >= EXFIL_SECONDS) completeQuickHunt();
+    else if (secondsLeft() <= 3 && secondsLeft() < before) {
+      sound('confirm', .55);
+      vibrate(14);
+    }
+  }
+
+  function secondsLeft() {
+    return Math.max(1, Math.ceil(EXFIL_SECONDS - mission.uplinkSeconds - 1e-6));
   }
 
   function updateExfilHud() {
@@ -4862,17 +4929,29 @@
     if (!active) return;
     const zone = mission.landingZone;
     const holding = inLandingZone();
+    const paused = !holding && mission.uplinkSeconds > 0;
+    const time = secondsLeft() + 's';
+    const distance = Math.ceil(Math.hypot(horizontalZoneDistance(), zone.y - player.pos[1])) + 'm';
     const bearing = Math.atan2(zone.x - player.pos[0], zone.z - player.pos[2]);
     exfilHud.classList.toggle('holding', holding);
+    exfilHud.classList.toggle('paused', paused);
     exfilArrow.style.transform = holding ? '' : 'rotate(' + (player.yaw - bearing) + 'rad)';
-    exfilReadout.textContent = holding ? 'Hold zone · ' + Math.ceil(EXFIL_SECONDS - mission.uplinkSeconds) + 's'
-      : 'Reach beacon · ' + Math.ceil(Math.hypot(horizontalZoneDistance(), zone.y - player.pos[1])) + 'm';
-    exfilFill.style.transform = 'scaleX(' + mission.uplinkSeconds / EXFIL_SECONDS + ')';
+    const label = holding ? 'Hold zone' : paused ? 'Paused' : 'Extraction open';
+    const value = holding || paused ? time : distance;
+    let hint = holding ? 'Extracting' : paused ? 'Return to zone · ' + distance : 'Hold zone for ' + time;
+    if (!holding && horizontalZoneDistance() <= EXFIL_RADIUS) {
+      hint = playerIsTouchingWater() ? 'Find dry ground' : zone.y > player.pos[1] ? 'Move uphill' : 'Move downhill';
+    }
+    if (exfilReadout.textContent !== label) exfilReadout.textContent = label;
+    if (exfilHint.textContent !== hint) exfilHint.textContent = hint;
+    if (exfilValue.textContent !== value) exfilValue.textContent = value;
+    exfilFill.style.strokeDashoffset = 100 * (1 - mission.uplinkSeconds / EXFIL_SECONDS);
   }
 
   function completeQuickHunt() {
     if (mission.completed) return;
     mission.completed = true;
+    vibrate([35, 50, 65]);
     finishAttempt(true);
     nextSpawnTimer = 999;
     clearRemainingMissionEnemies();
@@ -4900,6 +4979,11 @@
     if (mission.phase !== PHASE_ZOMBIE_THREAT) return;
     if (player.kills < currentInfectedGoal()) return;
     mission.phase = PHASE_EXFIL;
+    mission.wasInside = false;
+    if (!inLandingZone()) {
+      vibrate([30, 55, 30]);
+      sound('wave', .75);
+    }
     mission.zoneMarkers = buildZoneMarkers(mission.landingZone);
     nextSpawnTimer = Math.min(nextSpawnTimer, 1);
     showRadioComms(formatCommsMessage(COMMS_EXFIL), 4.6);
@@ -4942,10 +5026,9 @@
     const count = Math.max(0, currentInfectedGoal() - player.kills);
     if (lastObjectiveRemaining !== null && count < lastObjectiveRemaining) pulseObjectiveHud();
     lastObjectiveRemaining = count;
-    const boost = $('pickupBoost');
     const left = Math.ceil(attempt?.magnet || 0);
-    boost.hidden = !left;
-    if (left) boost.textContent = '2× pickup · ' + left + 's';
+    pickupBoost.hidden = !left;
+    if (left) pickupBoost.textContent = '2× pickup · ' + left + 's';
     const mode = dailyDay === null ? 'Hunt' : 'Daily';
     const text = mission.completed ? 'Extraction complete' : mission.phase === PHASE_EXFIL
       ? 'Extract at drop zone' : mode + ' · ' + count + ' remain';
@@ -5402,6 +5485,7 @@ function currentWaterIsDangerous() {
     ]);
     gl.disable(gl.CULL_FACE);
 
+    weather.update(settingWeather.checked ? attempt : null, currentSeed, dayAmount, sky, horizon);
     const aspect = canvas.width / canvas.height;
     // Keep 60 degrees on the short axis and limit distortion on very tall phones.
     const verticalFov = Math.min(1.8, 2 * Math.atan(Math.tan(Math.PI / 6) / Math.min(1, aspect)));
@@ -5437,6 +5521,7 @@ function currentWaterIsDangerous() {
     gl.depthMask(false);
     drawMesh(meshes.ocean);
     drawWorldMeshes('water');
+    weather.draw(mvp, e, touchMode);
     gl.depthMask(true);
     gl.disable(gl.BLEND);
     if (gunUnlocked() && !deathState.active && !mission.completed && !worldRebuildState.active && !isMenuOpen()) {

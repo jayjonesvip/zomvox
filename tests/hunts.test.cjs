@@ -77,3 +77,57 @@ test('career survives serialization and separates island stats from daily record
   assert.ok(saved.islands.dunes.visited);
   assert.equal(saved.islands.dunes.wins,0);
 });
+
+test('older records receive credit once and level thresholds stay continuous', () => {
+  const r = H.load({kills:20, crates:2, wins:1});
+  assert.equal(r.xp,90);
+  assert.equal(H.load(JSON.parse(JSON.stringify(r))).xp,90);
+  for (let n = 1; n <= 20; n++) {
+    const threshold = 50*n*(n+3);
+    assert.equal(H.rank(threshold-1).level,n);
+    assert.equal(H.rank(threshold-1).remaining,1);
+    assert.equal(H.rank(threshold).progress,0);
+    assert.equal(H.rank(threshold).level,n+1);
+  }
+});
+
+test('regular extraction chains boost XP up to twice the base, bank once and never alter grades', () => {
+  const r = H.load();
+  let carry = null;
+  let saved = 0;
+  for (let n = 1; n <= 6; n++) {
+    const result = run(null);
+    const { rewards } = H.saveResult(r,result,carry);
+    assert.equal(rewards.length,n);
+    assert.equal(rewards.base,160);
+    assert.equal(rewards.bonus,Math.min(n,4)*40);
+    assert.equal(result.score,100);
+    assert.equal(r.xp,n*160);
+    saved += rewards.bonus;
+    assert.equal(r.pendingXP,saved);
+    if (n < 6) {
+      carry = H.continueChain(r,n);
+      assert.equal(r.pendingXP,0);
+    }
+  }
+  const reloaded = H.load(JSON.parse(JSON.stringify(r)));
+  assert.equal(H.bank(reloaded),saved);
+  assert.equal(H.bank(reloaded),0);
+  assert.equal(reloaded.xp,960+saved);
+  assert.equal(reloaded.bestChain,6);
+});
+
+test('abandoning a continuation costs only the pending bonus, daily retries have no stakes', () => {
+  const r = H.load();
+  H.saveResult(r,run(null));
+  const carry = H.continueChain(r,1);
+  const failed = H.saveResult(r,run(null,{kills:3,headshots:1},false),carry);
+  assert.equal(failed.rewards.lost,40);
+  assert.equal(r.xp,166);
+  assert.equal(H.bank(r),0);
+  const daily = H.saveResult(r,run(5));
+  assert.equal(daily.rewards.base,210);
+  assert.equal(H.saveResult(r,run(5)).rewards.base,160);
+  assert.equal(r.pendingXP,0);
+  assert.equal(r.bestChain,1);
+});

@@ -69,6 +69,16 @@ The island refreshes at midnight UTC. A hunt already in progress counts toward t
 
 **Survivor Record** tracks overall and per-biome results in local browser storage. It works offline and stays on this device. Clearing site data removes it. Previous versions counted individual lives, so those totals are kept separate. Reviving continues the same hunt. Giving up, rerolling or leaving an active island counts as an unsuccessful hunt when the browser delivers the page exit event.
 
+### XP, ranks and extraction chains
+
+Earn 2 XP per infected, 5 per opened crate and one XP per grade point. Your first Daily Island win each UTC day adds 50 XP. Existing Survivor Records receive credit for their kills, crates and the guaranteed 40 points per extraction. The first promotion takes 200 XP. Each subsequent level takes another 100 XP beyond the last requirement. The eight titles run from Rookie to Legend, and leveling continues after Legend. Ranks have no combat effects.
+
+In regular hunts, each extraction adds a bonus worth 25% of that island's base XP per consecutive island, up to double XP in total. For example, a 100 XP hunt adds 25 bonus XP on the first island and 50 on the second.
+
+- **Bank & exit** saves the entire bonus and returns to base. Reloading at a completed report banks the bonus too.
+- **Next island** stakes the accumulated bonus on another successful extraction. Giving up, rerolling, or closing during that hunt ends the chain. Base XP and previously banked XP stay safe. A revive continues the chain.
+- Daily Island uses independent retries and a daily streak. The chain multiplier never changes the daily grade, targets, enemy behavior or extraction rules.
+
 ### Grades
 
 The clock tracks gameplay from touchdown through extraction, excluding menus and revive screens. Your performance across all lives contributes to the final grade.
@@ -117,7 +127,7 @@ flowchart TD
     I -->|Retry daily| Q
     I -->|Next island| M[Extraction meter]
     M --> D
-    I -->|Return to base| B
+    I -->|Bank or return to base| B
     H -->|Still hunting| J{Player dies?}
     J -->|Active| G
     J -->|Downed| K[Mission Command checks signal]
@@ -146,7 +156,7 @@ Start a hunt in either portrait or landscape. You can rotate mid-hunt without pa
 - Shoot button: fire after the gun is awarded
 - C4 button: place a proximity charge if equipped
 
-The mobile HUD shows the objective and bite recovery at the top left and ammo at the top right. During extraction the compass points toward the beacon and shows time remaining once inside its perimeter.
+The mobile HUD shows the objective and bite recovery at the top left and ammo at the top right. When extraction opens, a compass below the crosshair points toward the beacon and shows distance and the required hold time. Stand on dry ground in the zone to fill the ring automatically. The countdown shows seconds remaining. Leaving turns the ring amber and pauses progress until you return.
 
 ## Settings Menu
 
@@ -157,6 +167,10 @@ The pre-game settings panel allows quick tuning before entering the world:
 - Controls: show or hide the mobile controls.
 - Sound: turn game sounds on or off.
 - Fullscreen: request fullscreen on mobile when play starts.
+- Weather adds passing rain, snow, dust or embers depending on biome. These effects are visual only.
+- Haptics provide brief vibration on supported touch devices for damage, crates, extraction changes, the last three seconds and completion. Sound and on-screen signals work independently.
+
+Weather and haptics remember their settings locally. Both default to off when the device requests reduced motion.
 
 Seed controls were removed from the visible menu. Frontier Hunt rolls a fresh island seed with a runtime month/year prefix, so random islands naturally rotate each month without a new build.
 
@@ -166,7 +180,7 @@ Common tuning options live in `config.js` under `window.ZOMVOX_CONFIG`. Edit tha
 
 ```js
 window.ZOMVOX_CONFIG = {
-  buildVersion: '2026.12.14.4',
+  buildVersion: '2026.12.14.5',
   initialSeed: 729641,
 
   environment: {
@@ -328,6 +342,7 @@ Mission command lines are visual radio comms toasts in the HUD instead of browse
 |   |-- mixer-runtime.js
 |   |-- ambience.js
 |   `-- index.js
+|-- weather.js
 |-- hunts.js
 |-- hunt-ui.js
 |-- hunts.css
@@ -353,6 +368,7 @@ Mission command lines are visual radio comms toasts in the HUD instead of browse
 - `sound.js`: tiny compatibility loader that keeps the old script entry point while loading the split audio engine in order.
 - `audio/`: pure procedural Web Audio effects split by responsibility: config/RNG, DSP helpers, weapons, foley/UI, formant voices, mixer/runtime routing, ambience, and cue dispatch.
 - `styles.css`: visual styling, responsive mobile layout, splash screen, health/ammo HUD, death overlay, world rebuild overlay, and touch controls.
+- `weather.js` renders moving weather particles and adjusts sky color during passing weather.
 - `hunts.js` contains the daily selection, loot rolls, scoring and record rules.
 - `hunt-ui.js` and `hunts.css` render the daily menu, report, sharing and career views.
 - `blaster.js` draws and animates the first-person model and charge meter.
