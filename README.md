@@ -30,6 +30,8 @@ ZomVox is listed on [IGDB](https://www.igdb.com/) and [DEAD.ARMY](https://dead.a
 - Procedural voxel terrain with themed islands: forest, dunes, rocky, swamp, ashlands, tundra, and Dustfield.
 - Dustfield adds a mostly flat desert safe-haven island with a long asphalt runway, runway markings, a control tower, an abandoned building, debris, and sparse cacti.
 - Procedural shader detail on grass block tops, thicker grassy side bands, and textured dirt faces.
+- Biome-specific cover includes swaying grass, wildflowers, mushrooms, reeds, scrub, stone cairns, cinders and frost crystals. Nearby chunks draw this layer independently of terrain collision.
+- A directional sky with stars, sun and moon follows the day cycle. Tree canopies shade the ground.
 - Visual-only ocean plane around each island so the world reads as an island without generating thousands of extra water blocks.
 - Sand and mud surfaces slow players and zombies by 15%.
 - Fixed-size chunk generation so the game area stays bounded and performance remains predictable.
@@ -38,12 +40,14 @@ ZomVox is listed on [IGDB](https://www.igdb.com/) and [DEAD.ARMY](https://dead.a
 - One-button Frontier Hunt loop with random biome selection and a random infected target from 20 to 40 kills.
 - Extraction finale at the insertion point. Follow the cyan beacon and hold the uplink for eight seconds under pressure. Leaving range pauses the uplink, and returning resumes it.
 - The HUD tracks infected remaining and seconds until bite recovery. An amber chevron near the reticle points to the closest flanking infected within ten blocks and turns red inside four blocks.
+- A 3D voxel blaster shows remaining charge on its back. The floating core animation and ammo panel progress bar follow the reload timer, including Quick Reload.
 - Compact ammo HUD on desktop and mobile, plus a six-round blaster magazine with magazine-swap reloads, reserve ammo, recoil, and fire-rate cooldown.
 - Camo ammo pickups that add six rounds at a time, plus low-ammo mercy caches when reserve ammo hits zero.
 - Flat silver C4 proximity charges with blinking red dots, yellow hazard strips, one starting charge, and rare zombie drops.
 - Blue-accent perk crates awarded every five kills in one spawn; equipped perks persist for the current browser session, never repeat, and convert to C4 drops after all perks are equipped.
 - Zombie spawning, ground-emerge entrances, pursuit steering around water/trees, attack cooldowns, retreat steps after attacks, deaths, combat popups, and pickup drops.
-- Weighted zombie variants: normal, speedy one-shot runners, slower brute attackers, rare grey stalkers, and purple toxic spitters with 5-block bile.
+- Infected share a route map and spread out as they approach. Runners flank, brutes have a longer windup, and grey stalkers move faster behind the player.
+- Glowing eyes and raised arms signal attacks. Step out of reach to dodge a bite. Spitters launch visible bile that stops on solid terrain.
 - Three toxic waste barrels per island vent green particles and explode like C4 when shot, clearing infected inside the blast radius.
 - Tundra islands include snow-capped pine trees.
 - Mobile-only landscape gate.
@@ -122,7 +126,7 @@ Common tuning options live in `config.js` under `window.ZOMVOX_CONFIG`. Edit tha
 
 ```js
 window.ZOMVOX_CONFIG = {
-  buildVersion: '2026.12.14.1',
+  buildVersion: '2026.12.14.2',
   initialSeed: 729641,
 
   environment: {
@@ -286,6 +290,7 @@ Mission command lines are visual radio comms toasts in the HUD instead of browse
 |   `-- index.js
 |-- styles.css
 |-- script.js
+|-- blaster.js
 `-- assets/
     |-- favicon.ico
     |-- favicon.png
@@ -304,6 +309,7 @@ Mission command lines are visual radio comms toasts in the HUD instead of browse
 - `sound.js`: tiny compatibility loader that keeps the old script entry point while loading the split audio engine in order.
 - `audio/`: pure procedural Web Audio effects split by responsibility: config/RNG, DSP helpers, weapons, foley/UI, formant voices, mixer/runtime routing, ambience, and cue dispatch.
 - `styles.css`: visual styling, responsive mobile layout, splash screen, health/ammo HUD, death overlay, world rebuild overlay, and touch controls.
+- `blaster.js` draws and animates the first-person model and charge meter.
 - `script.js`: WebGL setup, procedural terrain, fixed world chunks, movement, combat, enemy behavior, pickups, world rebuilding, HUD updates, and game loop.
 - `assets/`: splash screen, favicon files, title/social images, weapon sprite sheet, and optional cue audio files such as `zombieMoan.mp3`.
 

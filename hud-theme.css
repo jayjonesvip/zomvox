@@ -308,7 +308,7 @@ body.wounded:not(.stage-cleared) #healthStatus { display: block; }
 #updateReload:disabled{opacity:.55;cursor:default}
 
 @media(orientation:landscape){
-  #scoreFeed,#commandBanner,#reloadOverlay,#disableOverlay{
+  #scoreFeed,#commandBanner,#disableOverlay{
     width:var(--reel-safe-width);
     max-width:var(--reel-safe-width);
   }

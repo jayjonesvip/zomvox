@@ -1,4 +1,4 @@
-const CACHE_NAME = 'zomvox-pwa-2026-12-14-1';
+const CACHE_NAME = 'zomvox-pwa-2026-12-14-2';
 
 const APP_SHELL = [
   './',
@@ -30,7 +30,7 @@ const APP_SHELL = [
   './assets/bullet-icon.svg',
   './assets/radio-operator.svg',
   './assets/zomvox-splash.png',
-  './assets/zomvox-gun-spritesheet.png',
+  './blaster.js',
   './assets/ambientAshlands.mp3',
   './assets/ambientDunes.mp3',
   './assets/ambientForest.mp3',

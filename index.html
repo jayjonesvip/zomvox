@@ -103,6 +103,7 @@
 <div id="crosshairFlash" aria-hidden="true"></div>
 <div id="threatDirection" aria-hidden="true" hidden></div>
 <div id="weaponPanel">
+  <div id="reloadOverlay" role="status" aria-label="Reloading"><div id="reloadOverlayFill"></div></div>
   <div id="bulletRack"></div>
   <div id="ammoReadout" aria-label="Ammo">
     <span class="ammoIcon" aria-hidden="true"></span>
@@ -173,7 +174,6 @@
     <div id="upgradeOptions"></div>
   </div>
 </div>
-<div id="reloadOverlay"><div class="reloadTitle">Reloading</div><div class="reloadBar"><div id="reloadOverlayFill"></div></div></div>
 <div id="worldOverlay">
   <div class="worldCard">
     <div class="worldTitle" id="worldTitle">Rebuilding World</div>
@@ -195,6 +195,7 @@
     </div>
   </div>
 </div>
+<!-- Installed clients may still run the previous sprite script until the cache refreshes. -->
 <div id="gunSprite" aria-hidden="true"></div>
 <div id="muzzleFx" aria-hidden="true"></div>
 <div id="toast"></div>
@@ -302,6 +303,7 @@
 <script src="audio/ambience.js"></script>
 <script src="audio/index.js"></script>
 <script src="analytics.js"></script>
+<script src="blaster.js"></script>
 <script src="script.js"></script>
 </body>
 </html>

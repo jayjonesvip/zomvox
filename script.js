@@ -26,7 +26,6 @@
   const settingsClose = $('settingsClose');
   const portraitInstallCallout = $('portraitInstallCallout');
   const toast = $('toast');
-  const gunSprite = $('gunSprite');
   const muzzleFx = $('muzzleFx');
   const crosshairFlash = $('crosshairFlash');
   const damageFlash = $('damageFlash');
@@ -276,6 +275,7 @@
     reloadTotal: 0,
     reloadInitialMag: 0,
     shotCooldown: 0,
+    shotAge: 1,
     invuln: 0,
     woundRecoveryTimer: 0,
     woundRecoveryDuration: 0,
@@ -290,6 +290,7 @@
   };
 
   let enemies = [];
+  let bileOrbs = [];
   let pickups = [];
   let c4Charges = [];
   let toxicBarrels = [];
@@ -307,7 +308,7 @@
     'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight',
     'Space', 'ShiftLeft', 'ShiftRight'
   ]);
-  const BUILD_VERSION = configString(CONFIG, 'buildVersion', '2026.12.14.1');
+  const BUILD_VERSION = configString(CONFIG, 'buildVersion', '2026.12.14.2');
   const COMMS_DROP_IN = configString(COMMS_CONFIG, 'dropIn', 'Clear {zombieTotal} infected on {islandName}, then return to the drop zone.');
   const COMMS_EXFIL = configString(COMMS_CONFIG, 'extraction', 'Follow the beacon. Hold the drop zone for {extractionSeconds} seconds.');
   const COMMS_HUNT_COMPLETE = configString(COMMS_CONFIG, 'huntComplete', 'Extraction confirmed. Ready for the next island?');
@@ -466,7 +467,7 @@
     return 5.4 * (activePerks.blastPack ? BLAST_PACK_RADIUS_MULTIPLIER : 1);
   }
 
-  function currentZombieDamage(amount) {
+  function currentZombieDamage() {
     // Zombie bites are intentionally binary now: first bite wounds, second
     // bite kills. Enemy variants still differ in movement and health, but not
     // bite lethality.
@@ -911,20 +912,14 @@
   }
 
   function triggerMuzzleFx() {
-    if (!muzzleFx || !gunSprite) return;
+    if (!muzzleFx) return;
     while (muzzleFx.childElementCount > 70) muzzleFx.firstElementChild?.remove();
-    const rect = gunSprite.getBoundingClientRect();
-    if (rect.width <= 0 || rect.height <= 0) return;
-
-    // Screen-space voxel particles keep the muzzle flash glued to the weapon
-    // sprite while still giving every shot a slightly different burst.
     const rand = (min, max) => min + Math.random() * (max - min);
     const burstType = Math.floor(Math.random() * 4);
     const fanCenter = Math.PI + rand(-.18, .18);
     const fanSpread = [.62, 1.05, 1.35, .78][burstType];
     const rangeBoost = [1.0, 1.34, .82, 1.12][burstType];
-    const muzzleX = rect.left + rect.width * rand(.185, .255);
-    const muzzleY = rect.top + rect.height * rand(.49, .58);
+    const { x: muzzleX, y: muzzleY } = blaster.tip;
     const flashColors = ['#fff7b0', '#ffe15a', '#ffb236', '#ff7a21'];
     const flashCount = 10 + Math.floor(Math.random() * 8);
     for (let i = 0; i < flashCount; i++) {
@@ -1068,7 +1063,6 @@
       player.vel[0] = 0;
       player.vel[2] = 0;
     }
-    if (gunSprite) gunSprite.classList.remove('moving');
   }
 
   function clamp01(value) {
@@ -1088,40 +1082,6 @@
       }
     }
     return fallback;
-  }
-
-  function mixSkyColor(a, b, t) {
-    return [
-      a[0] + (b[0] - a[0]) * t,
-      a[1] + (b[1] - a[1]) * t,
-      a[2] + (b[2] - a[2]) * t
-    ];
-  }
-
-  function clearSkyGradient(sky) {
-    const horizon = [
-      clamp01(sky[0] * 1.18 + 0.08),
-      clamp01(sky[1] * 1.14 + 0.07),
-      clamp01(sky[2] * 1.08 + 0.04)
-    ];
-    const zenith = [
-      clamp01(sky[0] * 0.54),
-      clamp01(sky[1] * 0.62),
-      clamp01(sky[2] * 0.78)
-    ];
-    const bands = 12;
-    gl.enable(gl.SCISSOR_TEST);
-    for (let i = 0; i < bands; i++) {
-      const y0 = Math.floor(canvas.height * i / bands);
-      const y1 = Math.floor(canvas.height * (i + 1) / bands);
-      const t = i / Math.max(1, bands - 1);
-      const color = mixSkyColor(horizon, zenith, t);
-      gl.scissor(0, y0, canvas.width, Math.max(1, y1 - y0));
-      gl.clearColor(color[0], color[1], color[2], 1);
-      gl.clear(gl.COLOR_BUFFER_BIT);
-    }
-    gl.disable(gl.SCISSOR_TEST);
-    gl.clear(gl.DEPTH_BUFFER_BIT);
   }
 
   function buildVersionText() {
@@ -1847,22 +1807,92 @@
     return p;
   }
 
+  // Reconstruct a world-space ray for each sky pixel so the sun and stars
+  // follow the day cycle and stay fixed when the camera turns.
+  const skyProgram = createProgram(`
+    attribute vec2 aCorner;
+    uniform mat4 uView;
+    uniform float uAspect;
+    varying vec3 vRay;
+    void main() {
+      vRay = (vec4(aCorner * vec2(uAspect, 1.0), -1.73205, 0.0) * uView).xyz;
+      gl_Position = vec4(aCorner, 0.0, 1.0);
+    }
+  `, `
+    precision highp float;
+    varying vec3 vRay;
+    uniform vec3 uHorizon;
+    uniform vec3 uSky;
+    uniform vec3 uSun;
+    uniform float uDay;
+    void main() {
+      vec3 ray = normalize(vRay);
+      vec3 color = mix(uHorizon, uSky, smoothstep(-0.08, 0.64, ray.y));
+      vec3 body = normalize(uSun.y < -0.08 ? -uSun : uSun);
+      vec3 glow = uSun.y < -0.08 ? vec3(0.35,0.49,0.68) : vec3(1.0,0.63,0.25);
+      float alignment = max(dot(ray, body), 0.0);
+      color += glow * (0.24 * pow(alignment, 14.0) + 0.45 * pow(alignment, 140.0));
+      vec2 delta = vec2(ray.y - body.y, ray.x * body.z - ray.z * body.x);
+      if (alignment > 0.99 && max(abs(delta.x), abs(delta.y)) < 0.047) {
+        color = glow * 0.48 + 0.72;
+      }
+      if (uDay < 0.42 && ray.y > 0.03) {
+        vec3 cell = floor(ray * 300.0);
+        float stars = fract(sin(dot(cell,vec3(23.71,73.47,31.59))) * 14321.57);
+        color += step(0.9983, stars) * (0.42 - uDay) * smoothstep(0.02,0.28,ray.y);
+      }
+      gl_FragColor = vec4(color, 1.0);
+    }
+  `);
+  const skyCorner = gl.getAttribLocation(skyProgram, 'aCorner');
+  const skyView = gl.getUniformLocation(skyProgram, 'uView');
+  const skyAspect = gl.getUniformLocation(skyProgram, 'uAspect');
+  const skyHorizon = gl.getUniformLocation(skyProgram, 'uHorizon');
+  const skyZenith = gl.getUniformLocation(skyProgram, 'uSky');
+  const skySun = gl.getUniformLocation(skyProgram, 'uSun');
+  const skyDay = gl.getUniformLocation(skyProgram, 'uDay');
+  const skyTriangle = makeMesh([-1, -1, 3, -1, -1, 3], 2);
+
+  function drawSky(view, aspect, sky, horizon, angle) {
+    gl.disable(gl.DEPTH_TEST);
+    gl.useProgram(skyProgram);
+    gl.bindBuffer(gl.ARRAY_BUFFER, skyTriangle.buffer);
+    gl.enableVertexAttribArray(skyCorner);
+    gl.vertexAttribPointer(skyCorner, 2, gl.FLOAT, false, 0, 0);
+    gl.uniformMatrix4fv(skyView, false, view);
+    gl.uniform1f(skyAspect, aspect);
+    gl.uniform3fv(skyZenith, sky);
+    gl.uniform3fv(skyHorizon, horizon);
+    gl.uniform3f(skySun, Math.cos(angle) * .6, Math.sin(angle) * .8, -0.8 * Math.cos(angle) + .6 * Math.sin(angle));
+    gl.uniform1f(skyDay, dayAmount);
+    gl.drawArrays(gl.TRIANGLES, 0, skyTriangle.count);
+    gl.clear(gl.DEPTH_BUFFER_BIT);
+    gl.enable(gl.DEPTH_TEST);
+  }
+
   const voxelVS = `
     attribute vec3 aPosition;
     attribute vec3 aNormal;
     attribute vec2 aUv;
     attribute float aType;
+    uniform mediump float uTime;
     uniform mat4 uMVP;
     varying vec3 vNormal;
     varying vec3 vWorld;
     varying vec2 vUv;
     varying float vType;
+    varying float vShade;
     void main(){
       vNormal = aNormal;
       vWorld = aPosition;
       vUv = aUv;
-      vType = aType;
-      gl_Position = uMVP * vec4(aPosition, 1.0);
+      vType = floor(aType);
+      vShade = 1.0 - fract(aType);
+      if (vType >= 49.0 && vType <= 52.0) {
+        float wind = sin(1.7 * uTime + aPosition.x * .83 + aPosition.z * .45);
+        vWorld.x += wind * .085 * fract(aPosition.y);
+      }
+      gl_Position = uMVP * vec4(vWorld, 1.0);
     }
   `;
   const voxelFS = `
@@ -1871,6 +1901,7 @@
     varying vec3 vWorld;
     varying vec2 vUv;
     varying float vType;
+    varying float vShade;
     uniform vec3 uCam;
     uniform float uTime;
     uniform vec3 uLightDir;
@@ -1935,6 +1966,14 @@
       if(t < 46.5) return vec3(0.44, 0.16, 0.66); /* toxic spitter zombie */
       if(t < 47.5) return vec3(0.22, 0.08, 0.34); /* dark spitter limbs */
       if(t < 48.5) return vec3(0.20, 0.96, 0.88); /* extraction beacon */
+      if(t < 49.5) return vec3(0.35, 0.64, 0.14); /* meadow */
+      if(t < 50.5) return vec3(0.52, 0.61, 0.22); /* reeds */
+      if(t < 51.5) return vec3(0.68, 0.45, 0.20); /* dry grass */
+      if(t < 52.5) return vec3(0.98, 0.65, 0.08); /* wildflower */
+      if(t < 53.5) return vec3(0.86, 0.16, 0.17); /* cap */
+      if(t < 54.5) return vec3(0.25, 0.31, 0.33); /* basalt */
+      if(t < 55.5) return vec3(0.36, 0.81, 0.92); /* frost */
+      if(t < 56.5) return vec3(0.94, 0.21, 0.03); /* cinder */
       return vec3(1.0, 0.45, 0.18); /* particles */
     }
     void main(){
@@ -1971,6 +2010,22 @@
         vec3 sideGrassColor = vec3(0.15, 0.49, 0.16) * (0.86 + sidePatch * 0.28);
         color = mix(color, sideGrassColor, sideGrass * 0.90);
       }
+      if(vType > 3.5 && vType < 4.5){
+        float bark = hash(floor(vec2((vWorld.x + vWorld.z) * 9.0, vWorld.y * 0.6)));
+        color *= 0.68 + bark * 0.54;
+      }
+      if(vType > 4.5 && vType < 5.5){
+        color *= 0.8 + hash(floor(vWorld.xz * 3.0 + vWorld.yy * 4.0)) * 0.5;
+      }
+      if(vType > 5.5 && vType < 6.5){
+        float drift = sin(floor(vWorld.x * 8.0) * .47 + sin(floor(vWorld.z * 8.0) * .24));
+        color += vec3(.06,.036,.012) * drift;
+      }
+      if(vType > 24.5 && vType < 25.5 && abs(n.y) < 0.5){
+        vec2 rib = vec2((vWorld.x + vWorld.z) * 8.0, vWorld.y * 5.0);
+        color *= .78 + .26 * mod(floor(rib.x), 2.0);
+        color += .24 * step(.94, hash(floor(rib))) * step(.65, fract(rib.x));
+      }
       if(vType > 8.5 && vType < 9.5) color += vec3(0.55, 0.38, 0.05);
       if(vType > 11.5 && vType < 12.5) color += vec3(0.70, 0.02, 0.0);
       if(vType > 14.5 && vType < 15.5) color += vec3(0.50, 0.15, 0.04);
@@ -1997,14 +2052,16 @@
       if(vType > 47.5 && vType < 48.5) light += 0.85;
       if(vType > 11.5 && vType < 12.5) light += 0.75;
       if(vType > 19.5 && vType < 20.5) light += 0.75;
+      if(vType > 22.5 && vType < 23.5) light += .58;
       if(vType > 23.5 && vType < 24.5) light += 1.05;
       if(vType > 29.5 && vType < 30.5) light += 0.55;
       if(vType > 40.5 && vType < 41.5) light += 0.14 * (sin(uTime * 2.4) * 0.5 + 0.5);
       if(vType > 12.5) light += 0.22;
-      color *= light;
+      if(vType > 55.5 && vType < 56.5) light += .55 + .2 * sin(4.0 * uTime + vWorld.x);
+      color *= light * vShade;
       if(uFog > 0.5){
         float dist = length(vWorld - uCam);
-        float fog = smoothstep(54.0, 128.0, dist);
+        float fog = smoothstep(14.0, 108.0, dist);
         color = mix(color, uSky, fog);
       }
       color += vec3(0.03, 0.05, 0.10) * (1.0 - uDay);
@@ -2873,11 +2930,11 @@
     );
   }
 
-  function makeMesh(data) {
+  function makeMesh(data, stride = 9) {
     const buffer = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.STATIC_DRAW);
-    return { buffer, count: data.length / 9 };
+    return { buffer, count: data.length / stride };
   }
   function buildOceanMesh() {
     const ocean = [];
@@ -2896,10 +2953,88 @@
     if (!old) return;
     disposeMesh(old.opaque);
     disposeMesh(old.water);
+    disposeMesh(old.detail);
     chunkMeshes.delete(ck);
   }
+  // These materials only appear in the detail mesh. They never enter the
+  // collision grid or occlude pickups, sight lines or enemy paths.
+  const DETAIL = {
+    meadow: 49, reed: 50, straw: 51, flower: 52,
+    cap: 53, basalt: 54, frost: 55, cinder: 56
+  };
+
+  function addGroundCover(arr, x, y, z, biome, shade) {
+    const roll = seededHash(x * 6.83 + 4, z * 9.23 - 1);
+    if (roll > .29) return;
+    const patch = noise2(x * .18, z * .18);
+    if (roll > .045 + patch * .26) return;
+    const species = seededHash(x + 17.8, z * 4.29);
+    const size = seededHash(z * 7.1, x * 3.5) * .6 + .68;
+    const cx = x + .27 + .45 * seededHash(x - 19, z);
+    const cz = z + .27 + .45 * seededHash(x, z + 13);
+    const tint = shade * .7;
+    if (biome === 'forest' && species < .14) {
+      pushBox(arr, cx - .055, y, cz - .055, .11, .22 * size, .11, BLOCK.SNOW + tint);
+      pushBox(arr, cx - .16, y + .22 * size, cz - .16, .32, .1, .32, DETAIL.cap + tint);
+      pushBox(arr, cx - .09, y + .22 * size + .1, cz - .09, .18, .05, .18, DETAIL.cap + tint);
+      return;
+    }
+    if (biome === 'tundra' && species < .42) {
+      for (let i = -1; i <= 1; i++) {
+        const height = size * (i === 0 ? .48 : .21);
+        pushBox(arr, cx + i * .14, y, cz + i * .07, .13, height, .13, DETAIL.frost + tint);
+        pushBox(arr, cx + i * .14, y + height, cz + i * .07, .13, .05, .13, BLOCK.SNOW + tint);
+      }
+      return;
+    }
+    const barren = biome === 'ashlands' || biome === 'rocky' || biome === 'tundra';
+    if (barren || species > .78) {
+      const stone = biome === 'ashlands' || biome === 'rocky' ? DETAIL.basalt : BLOCK.STONE;
+      pushBox(arr, cx - .16, y, cz - .11, .32, .16 * size, .25, stone + tint);
+      pushBox(arr, cx + .15, y, cz + .11, .16, .09 * size, .15, stone + tint);
+      if (biome === 'ashlands' && species < .32) {
+        pushBox(arr, cx - .09, y + .16 * size, cz - .04, .14, .05, .09, DETAIL.cinder);
+      } else if (biome === 'rocky' && species < .24) {
+        pushBox(arr, cx - .11, y + .16 * size, cz - .08, .23, .12, .17, BLOCK.STONE + tint);
+        pushBox(arr, cx - .06, y + .16 * size + .12, cz - .05, .12, .09, .11, stone + tint);
+      }
+      return;
+    }
+    const swamp = biome === 'swamp';
+    const dry = biome === 'dunes' || biome === 'dustfield';
+    const blade = dry ? DETAIL.straw : swamp ? DETAIL.reed : DETAIL.meadow;
+    const height = size * (swamp ? .58 : dry ? .24 : .34);
+    for (let i = -1; i <= 1; i++) {
+      const h = i === 0 ? height : height * (.61 + i * .15);
+      pushBox(arr, cx + i * .13, y, cz + i * .09, .064, h, .08, blade + tint);
+    }
+    if (swamp) {
+      pushBox(arr, cx - .02, y + height, cz - .02, .105, .18, .12, BLOCK.WOOD + tint);
+    } else if (!dry && species < .4) {
+      pushBox(arr, cx - .07, y + height, cz - .06, .2, .1, .2, DETAIL.flower + tint);
+    }
+  }
+
+  function groundShade(x, y, z) {
+    // A soft canopy shadow and darker corners where the ground meets a wall.
+    let shade = 0;
+    for (let i = 2; i <= 10; i++) {
+      const above = getBlock(x, y + i, z);
+      if (above && above !== BLOCK.CLOUD) {
+        shade = .26;
+        break;
+      }
+    }
+    for (const face of faces) {
+      if (face.n[1]) continue;
+      if (blocksMovement(getBlock(x + face.n[0], y + 1, z + face.n[2]))) shade += .08;
+    }
+    return shade;
+  }
+
   function buildChunkMesh(cx, cz) {
-    const opaque = [], water = [];
+    const opaque = [], water = [], detail = [];
+    const biome = currentBiome();
     const x0 = cx * CHUNK_SIZE, z0 = cz * CHUNK_SIZE;
     for (let x = x0; x < x0 + CHUNK_SIZE; x++) {
       for (let z = z0; z < z0 + CHUNK_SIZE; z++) {
@@ -2909,14 +3044,29 @@
           const arr = usesTransparentMesh(type) ? water : opaque;
           for (const f of faces) {
             const nt = getBlock(x + f.n[0], y + f.n[1], z + f.n[2]);
-            if (!neighborHidesFace(type, nt)) pushFace(arr, x, y, z, f, type);
+            if (neighborHidesFace(type, nt)) continue;
+            if (f.n[1] === 1 && !nt && isAutoStepSurface(type)) {
+              // Pack occlusion into the fractional part of the material ID.
+              const shade = groundShade(x, y, z);
+              pushFace(arr, x, y, z, f, type + shade);
+              if (type !== BLOCK.ICE && type !== BLOCK.ASPHALT && type !== BLOCK.RUNWAY_MARK &&
+                  (biome !== 'dustfield' || !dustfieldProtectedAt(x, z, 1))) {
+                addGroundCover(detail, x, y + 1, z, biome, shade);
+              }
+            } else {
+              pushFace(arr, x, y, z, f, type);
+            }
           }
         }
       }
     }
     const ck = chunkKey(cx, cz);
     disposeChunkMesh(ck);
-    chunkMeshes.set(ck, { opaque: makeMesh(opaque), water: makeMesh(water) });
+    chunkMeshes.set(ck, {
+      opaque: makeMesh(opaque), water: makeMesh(water),
+      detail: detail.length ? makeMesh(detail) : null,
+      centerX: x0 + CHUNK_SIZE / 2, centerZ: z0 + CHUNK_SIZE / 2
+    });
   }
   function rebuildMeshes() {
     [...chunkMeshes.keys()].forEach(ck => disposeChunkMesh(ck));
@@ -3074,7 +3224,6 @@
       mz += forward[2] * touchInput.moveY + right[2] * touchInput.moveX;
     }
     const movingInput = Math.hypot(mx, mz) > 0.05;
-    gunSprite.classList.toggle('moving', movingInput);
     const len = Math.hypot(mx, mz) || 1; mx /= len; mz /= len;
     const sprint = keys.ShiftLeft || keys.ShiftRight;
     const speed = 5.35 * currentPlayerSpeedMultiplier() * (sprint ? 1.55 : 1.0) * surfaceMoveMultiplier(player.pos[0], player.pos[2]);
@@ -3120,7 +3269,7 @@
       if (!inWorldXZ(x, z)) continue;
       generateChunk(chunkCoord(x), chunkCoord(z));
       const y = topSolidY(x, z) + 1;
-      if (nearby && enemies.some(e => Math.hypot(e.x - x - .5, e.z - z - .5) < 3)) continue;
+      if (enemies.some(e => Math.hypot(e.x - x - .5, e.z - z - .5) < (nearby ? 3 : 1.25))) continue;
       const surface = getBlock(x, y - 1, z);
       const propSurface = surface === BLOCK.WOOD || surface === BLOCK.CACTUS || surface === BLOCK.DEAD_WOOD ||
         surface === BLOCK.METAL || surface === BLOCK.SPIRE_METAL || surface === BLOCK.RED_LIGHT || surface === BLOCK.DARK_RED ||
@@ -3136,18 +3285,18 @@
   function enemyVariantStats(x, z) {
     const roll = seededHash(x * 12.7 - 4, z * 8.4 + 6);
     if (roll < 0.62) {
-      return { kind: 'normal', hp: 48, speed: 2.55, scale: 1, damage: 50, attackCooldown: .9, retreat: .34, bodyType: 10, limbType: 11, eyeType: 12 };
+      return { kind: 'normal', windup: .38, hp: 48, speed: 2.55, scale: 1, attackCooldown: .9, retreat: .34, bodyType: 10, limbType: 11, eyeType: 12 };
     }
     if (roll < 0.80) {
-      return { kind: 'speedy', hp: 28, speed: 3.35, scale: .78, damage: 50, attackCooldown: .68, retreat: .28, bodyType: 18, limbType: 10, eyeType: 12 };
+      return { kind: 'speedy', windup: .25, hp: 28, speed: 3.35, scale: .78, attackCooldown: .68, retreat: .28, bodyType: 18, limbType: 10, eyeType: 12 };
     }
     if (roll < 0.90) {
-      return { kind: 'spitter', hp: 48, speed: 2.35, scale: 1, damage: 50, attackCooldown: 1.18, retreat: .52, attackRange: SPITTER_BILE_RANGE, spitsBile: true, bodyType: BLOCK.PURPLE_ZOMBIE, limbType: BLOCK.DARK_PURPLE_ZOMBIE, eyeType: 12 };
+      return { kind: 'spitter', windup: .65, hp: 48, speed: 2.35, scale: 1, attackCooldown: 1.18, retreat: .52, attackRange: SPITTER_BILE_RANGE, spitsBile: true, bodyType: BLOCK.PURPLE_ZOMBIE, limbType: BLOCK.DARK_PURPLE_ZOMBIE, eyeType: 12 };
     }
     if (roll < 0.98) {
-      return { kind: 'brute', hp: 96, speed: 1.72, scale: 1.24, damage: 100, attackCooldown: 1.25, retreat: .46, bodyType: 19, limbType: 11, eyeType: 20 };
+      return { kind: 'brute', windup: .72, hp: 96, speed: 1.72, scale: 1.24, attackCooldown: 1.25, retreat: .46, bodyType: 19, limbType: 11, eyeType: 20 };
     }
-    return { kind: 'grey', hp: 118, speed: 1.18, scale: 1, damage: 100, attackCooldown: 1.15, retreat: .38, bodyType: 35, limbType: 36, eyeType: 12 };
+    return { kind: 'grey', windup: .48, hp: 118, speed: 1.18, scale: 1, attackCooldown: 1.15, retreat: .38, bodyType: 35, limbType: 36, eyeType: 12 };
   }
 
   function spawnEnemy(nearby = false) {
@@ -3167,6 +3316,7 @@
       maxHp: variant.hp,
       speed: variant.speed,
       attack: 0,
+      windup: 0,
       attackPose: 0,
       retreat: 0,
       moveBlend: 0,
@@ -3185,50 +3335,116 @@
     return a + d * t;
   }
 
-  function enemyStepTarget(e, nx, nz) {
-    const gx = Math.floor(nx), gz = Math.floor(nz);
-    if (!inWorldXZ(gx, gz)) return null;
-    generateChunk(chunkCoord(gx), chunkCoord(gz));
-    const ground = topSolidY(gx, gz);
-    const standY = ground + 1;
-    if (getBlock(gx, standY, gz) === BLOCK.WATER || getBlock(gx, standY + 1, gz) === BLOCK.WATER) return null;
-    if (blocksMovement(getBlock(gx, standY, gz)) || blocksMovement(getBlock(gx, standY + 1, gz))) return null;
-    if (standY - e.y > 1.35 || e.y - standY > 3.25) return null;
-    return { x: nx, y: standY, z: nz };
+  // One reverse flood from the player serves the whole horde. A one-cell
+  // border of zeroes keeps neighbor lookups inside the finite island.
+  const pathWidth = WORLD_WIDTH + 2;
+  const floorHeights = new Int16Array(pathWidth * pathWidth);
+  const pathDistance = new Int32Array(floorHeights.length);
+  const pathQueue = new Int32Array(floorHeights.length);
+  const pathOffsets = [-1, 1, -pathWidth, pathWidth];
+  let pathGoal = -1;
+
+  function pathIndex(x, z) {
+    return (Math.floor(x) - WORLD_MIN + 1) * pathWidth + Math.floor(z) - WORLD_MIN + 1;
+  }
+
+  function mapEnemyTerrain() {
+    pathGoal = -1;
+    for (let x = WORLD_MIN; x <= WORLD_MAX; x++) {
+      for (let z = WORLD_MIN; z <= WORLD_MAX; z++) {
+        const y = topSolidY(x, z) + 1;
+        floorHeights[pathIndex(x, z)] = getBlock(x, y, z) === BLOCK.WATER ? 0 : y;
+      }
+    }
+  }
+
+  function updatePursuitMap() {
+    const goal = pathIndex(player.pos[0], player.pos[2]);
+    if (goal === pathGoal) return;
+    pathGoal = goal;
+    pathDistance.fill(-1);
+    pathDistance[goal] = 0;
+    pathQueue[0] = goal;
+    let count = 1;
+    for (let head = 0; head < count; head++) {
+      const cell = pathQueue[head];
+      const height = floorHeights[cell];
+      for (const offset of pathOffsets) {
+        const from = cell + offset;
+        if (!floorHeights[from] || pathDistance[from] >= 0) continue;
+        const climb = height - floorHeights[from];
+        if (height && (climb > 1 || climb < -3)) continue;
+        pathDistance[from] = pathDistance[cell] + 1;
+        pathQueue[count++] = from;
+      }
+    }
+  }
+
+  function enemyFloor(e, x, z) {
+    const y = floorHeights[pathIndex(x, z)];
+    if (!y || y - e.y > 1.35 || e.y - y > 3.25) return 0;
+    return y;
   }
 
   function moveEnemyToward(e, dx, dz, dist, dt, backingOff) {
-    const dir = backingOff ? -1 : 1;
-    const ux = (dx / dist) * dir;
-    const uz = (dz / dist) * dir;
-    const side = e.steerSide || 1;
-    const baseStep = e.speed * surfaceMoveMultiplier(e.x, e.z) * dt * (backingOff ? 1.45 : 1);
-    const diagA = Math.hypot(ux - uz * side, uz + ux * side) || 1;
-    const diagB = Math.hypot(ux + uz * side, uz - ux * side) || 1;
-    const candidates = [
-      [ux, uz, 1.00],
-      [-uz * side, ux * side, .86],
-      [uz * side, -ux * side, .86],
-      [(ux - uz * side) / diagA, (uz + ux * side) / diagA, .92],
-      [(ux + uz * side) / diagB, (uz - ux * side) / diagB, .92]
-    ];
-    let best = null, bestCost = Infinity;
-    for (const c of candidates) {
-      const target = enemyStepTarget(e, e.x + c[0] * baseStep * c[2], e.z + c[1] * baseStep * c[2]);
-      if (!target) continue;
-      const cost = backingOff
-        ? -Math.hypot(player.pos[0] - target.x, player.pos[2] - target.z)
-        : Math.hypot(player.pos[0] - target.x, player.pos[2] - target.z);
-      if (cost < bestCost) { bestCost = cost; best = target; }
+    const cell = pathIndex(e.x, e.z);
+    const side = e.steerSide;
+    let ux = dx / dist, uz = dz / dist;
+    let speed = e.speed;
+    if (backingOff) {
+      ux = -ux;
+      uz = -uz;
+      speed *= 1.45;
+    } else {
+      if (e.variant.kind === 'grey' && dx * Math.sin(player.yaw) + dz * Math.cos(player.yaw) > 0) {
+        speed *= 2.45;
+      }
+      if (e.variant.kind === 'speedy' && dist > 3 && dist < 13) {
+        // Arc around the pack, then close directly over the final few blocks.
+        ux -= dz / dist * side * .65;
+        uz += dx / dist * side * .65;
+      }
+      if (pathDistance[cell] > 0 && !enemyFloor(e, e.x + ux * .8, e.z + uz * .8)) {
+        let best = Infinity;
+        for (const offset of pathOffsets) {
+          const next = cell + offset;
+          if (pathDistance[next] !== pathDistance[cell] - 1) continue;
+          const x = Math.floor(next / pathWidth) + WORLD_MIN - .5;
+          const z = next % pathWidth + WORLD_MIN - .5;
+          if (!enemyFloor(e, x, z)) continue;
+          const score = Math.hypot(player.pos[0] - x, player.pos[2] - z);
+          if (score < best) {
+            best = score;
+            ux = x - e.x;
+            uz = z - e.z;
+          }
+        }
+      }
     }
-    if (!best) {
-      e.steerSide = -(e.steerSide || 1);
-      return false;
+    for (const other of enemies) {
+      if (other === e || other.dead || other.emerge < 1 || Math.abs(e.y - other.y) > 1.5) continue;
+      const sx = e.x - other.x, sz = e.z - other.z;
+      const distance = Math.hypot(sx, sz);
+      const spacing = .62 * (e.variant.scale + other.variant.scale);
+      if (distance >= spacing) continue;
+      const strength = 1.6 * (1 - distance / spacing) / Math.max(.01, distance);
+      ux += sx * strength;
+      uz += sz * strength;
     }
-    e.x = best.x;
-    e.z = best.z;
-    e.y += (best.y - e.y) * Math.min(1, dt * 8);
-    return true;
+    const stride = speed * surfaceMoveMultiplier(e.x, e.z) * dt / Math.max(.2, Math.hypot(ux, uz));
+    const stepX = ux * stride, stepZ = uz * stride;
+    // Slide along blocked edges while rejoining the route.
+    for (const [sx, sz] of [[stepX, stepZ], [stepX, 0], [0, stepZ], [-side * stepZ, side * stepX]]) {
+      if (!sx && !sz) continue;
+      const y = enemyFloor(e, e.x + sx, e.z + sz);
+      if (!y) continue;
+      e.x += sx;
+      e.z += sz;
+      e.y += (y - e.y) * Math.min(1, dt * 8);
+      return true;
+    }
+    e.steerSide *= -1;
+    return false;
   }
 
   function nextZombieMoanInterval() {
@@ -3250,35 +3466,66 @@
     return 1.58;
   }
 
-  function spawnBileSpit(enemy, stats) {
-    const scale = stats.scale || 1;
-    const dx = player.pos[0] - enemy.x;
-    const dz = player.pos[2] - enemy.z;
-    const dist = Math.hypot(dx, dz) || 1;
-    const ux = dx / dist;
-    const uz = dz / dist;
-    const mouthX = enemy.x + ux * .46 * scale;
-    const mouthY = enemy.y + 1.46 * scale;
-    const mouthZ = enemy.z + uz * .46 * scale;
-
-    // Spitter bile is visual-only; damage still goes through the bite system
-    // so recovery, invulnerability, analytics, and death handling stay shared.
-    for (let i = 0; i < 18; i++) {
-      const side = (Math.random() - .5) * .9;
-      const lift = (Math.random() - .35) * .55;
-      const speed = 4.4 + Math.random() * 2.2;
-      particles.push({
-        x: mouthX + (Math.random() - .5) * .08,
-        y: mouthY + (Math.random() - .5) * .08,
-        z: mouthZ + (Math.random() - .5) * .08,
-        vx: ux * speed + -uz * side,
-        vy: lift,
-        vz: uz * speed + ux * side,
-        gravity: 1.8,
-        life: .22 + Math.random() * .18,
-        type: 23
-      });
+  function enemyHasSight(e) {
+    const dx = player.pos[0] - e.x, dz = player.pos[2] - e.z;
+    const startY = e.y + 1.46 * e.variant.scale;
+    const dy = player.pos[1] + 1 - startY;
+    const steps = Math.ceil(Math.hypot(dx, dy, dz) * 5);
+    for (let i = 1; i < steps; i++) {
+      const t = i / steps;
+      const type = getBlock(Math.floor(e.x + dx * t), Math.floor(startY + dy * t), Math.floor(e.z + dz * t));
+      if (blocksMovement(type)) return false;
     }
+    return true;
+  }
+
+  function spawnBileSpit(e) {
+    const y = e.y + 1.46 * e.variant.scale;
+    const dx = player.pos[0] - e.x, dy = player.pos[1] + 1 - y, dz = player.pos[2] - e.z;
+    const speed = 6.5 / (Math.hypot(dx, dy, dz) || 1);
+    bileOrbs.push({
+      x: e.x, y, z: e.z, vx: dx * speed, vy: dy * speed, vz: dz * speed,
+      life: (SPITTER_BILE_RANGE + 1) / 6.5
+    });
+    sound('toxin', .46);
+  }
+
+  function updateBile(dt) {
+    if (!bileOrbs.length) return;
+    bileOrbs = bileOrbs.filter(orb => {
+      orb.life -= dt;
+      orb.x += orb.vx * dt;
+      orb.y += orb.vy * dt;
+      orb.z += orb.vz * dt;
+      const blocked = blocksMovement(getBlock(Math.floor(orb.x), Math.floor(orb.y), Math.floor(orb.z)));
+      const hit = Math.hypot(orb.x - player.pos[0], orb.z - player.pos[2]) < PLAYER_RADIUS + .17 &&
+        orb.y >= player.pos[1] && orb.y <= player.pos[1] + PLAYER_HEIGHT;
+      if (hit && !blocked) damagePlayer(currentZombieDamage());
+      if (hit || blocked || orb.life <= 0) {
+        spawnParticles(orb.x, orb.y, orb.z, 9, 23);
+        return false;
+      }
+      return true;
+    });
+  }
+
+  function updateEnemyAttack(e, dt) {
+    const stats = e.variant;
+    const distance = Math.hypot(player.pos[0] - e.x, player.pos[2] - e.z);
+    const inReach = distance < enemyAttackRange(e, stats) && Math.abs(player.pos[1] - e.y) < 2.25;
+    if (e.windup <= 0) {
+      if (e.attack <= 0 && inReach && enemyHasSight(e)) e.windup = stats.windup;
+      return;
+    }
+    e.windup = Math.max(0, e.windup - dt);
+    if (e.windup > 0) return;
+    if (inReach && enemyHasSight(e)) {
+      if (stats.spitsBile) spawnBileSpit(e);
+      else damagePlayer(currentZombieDamage());
+    }
+    e.attack = stats.attackCooldown;
+    e.attackPose = .34;
+    e.retreat = stats.retreat;
   }
 
   function stopSoundHandle(handle) {
@@ -3317,7 +3564,7 @@
     nearby.slice(0, ZOMBIE_MOAN_MAX_VOICES).forEach(({ enemy, dist }, index) => {
       const closeness = 1 - dist / ZOMBIE_MOAN_RADIUS;
       const volume = Math.max(0.12, Math.min(0.74, 0.18 + closeness * 0.56));
-      const stats = enemy.variant || enemyVariantStats(enemy.x, enemy.z);
+      const stats = enemy.variant;
       const rate = zombieMoanPlaybackRate(enemy);
 
       // Stagger nearby voices so a small pack sounds layered instead of clipped.
@@ -3337,7 +3584,10 @@
   }
 
   function updateEnemies(dt) {
-    if (!gunUnlocked() || mission.completed) return;
+    if (!gunUnlocked() || mission.completed || deathState.active) return;
+    updatePursuitMap();
+    updateBile(dt);
+    if (deathState.active) return;
     nextSpawnTimer -= dt;
     const enemyCap = ENEMY_CAP + hordeLevel * HORDE_CAP_BONUS;
     if (nextSpawnTimer <= 0 && enemies.length < enemyCap) {
@@ -3348,6 +3598,7 @@
         : Math.max(.75, 3.0 + Math.random() * 4.2 + Math.min(7, enemies.length * .25) - pressure);
     }
     for (const e of enemies) {
+      if (e.dead || e.hp <= 0) continue;
       e.phase += dt;
       e.attackPose = Math.max(0, (e.attackPose || 0) - dt);
       e.mouthOpenTimer = Math.max(0, (e.mouthOpenTimer || 0) - dt);
@@ -3363,7 +3614,7 @@
       const targetFace = Math.atan2(dx, -dz);
       e.face = lerpAngle(e.face ?? targetFace, targetFace, Math.min(1, dt * 9));
       let moved = false;
-      if (dist < 70) {
+      if (dist < 70 && !e.windup) {
         const backingOff = e.retreat > 0;
         moved = moveEnemyToward(e, dx, dz, dist, dt, backingOff);
       }
@@ -3371,19 +3622,8 @@
       e.moveBlend = (e.moveBlend || 0) + (moveTarget - (e.moveBlend || 0)) * Math.min(1, dt * (moved ? 9 : 5));
       e.retreat = Math.max(0, (e.retreat || 0) - dt);
       e.attack -= dt;
-      const stats = e.variant || enemyVariantStats(e.x, e.z);
-      const attackRange = enemyAttackRange(e, stats);
-      const attackDist = Math.hypot(player.pos[0] - e.x, player.pos[2] - e.z) || 1;
-      if (attackDist < attackRange && Math.abs(player.pos[1] - e.y) < 2.25 && e.attack <= 0) {
-        if (stats.spitsBile) {
-          spawnBileSpit(e, stats);
-          e.mouthOpenTimer = Math.max(e.mouthOpenTimer || 0, .42);
-        }
-        if (canDamagePlayer()) damagePlayer(currentZombieDamage(stats.damage));
-        e.attack = stats.attackCooldown;
-        e.attackPose = .34;
-        e.retreat = stats.retreat;
-      }
+      updateEnemyAttack(e, dt);
+      if (deathState.active) break;
     }
     enemies = enemies.filter(e => {
       const keep = !e.dead && e.hp > 0 && Math.hypot(e.x - player.pos[0], e.z - player.pos[2]) < 130;
@@ -3559,6 +3799,7 @@
     deathState.reviving = false;
     deathState.reviveTimer = 0;
     deathState.bloodTimer = 0;
+    bileOrbs = [];
     player.deaths++;
     player.health = STARTING_HEALTH;
     clearWoundRecovery();
@@ -3710,7 +3951,6 @@
     player.reloadInitialMag = player.mag;
     reloadOverlay.classList.add('show');
     reloadOverlayFill.style.width = '0%';
-    if (gunSprite) gunSprite.classList.add('reloading');
     sound('reloadStart');
   }
 
@@ -3727,7 +3967,6 @@
     player.reloadInitialMag = player.mag;
     reloadOverlay.classList.remove('show');
     reloadOverlayFill.style.width = '0%';
-    if (gunSprite) gunSprite.classList.remove('reloading');
     sound('reloadDone');
     updateAmmoDisplay();
   }
@@ -3740,7 +3979,6 @@
     player.reloadInitialMag = player.mag;
     reloadOverlay.classList.remove('show');
     reloadOverlayFill.style.width = '0%';
-    if (gunSprite) gunSprite.classList.remove('reloading');
     updateAmmoDisplay();
   }
 
@@ -3931,10 +4169,7 @@
     }
     player.mag--;
     player.shotCooldown = currentFireCooldown();
-    gunSprite.classList.remove('shooting');
-    void gunSprite.offsetWidth;
-    gunSprite.classList.add('shooting');
-    setTimeout(() => gunSprite.classList.remove('shooting'), 120);
+    player.shotAge = 0;
     triggerMuzzleFx();
     triggerCrosshairFlash('shot');
     sound('shoot');
@@ -4411,6 +4646,7 @@
   }
 
   function clearRemainingMissionEnemies() {
+    bileOrbs = [];
     const survivors = enemies.filter(e => e.hp > 0);
     if (!survivors.length) {
       enemies.forEach(stopEnemySounds);
@@ -4615,6 +4851,7 @@
     }
     if (player.invuln > 0) player.invuln -= dt;
     if (player.shotCooldown > 0) player.shotCooldown -= dt;
+    player.shotAge = Math.min(1, player.shotAge + dt);
     updateWeaponReload(dt);
     updateMovement(dt);
     updateWaterHazard(dt);
@@ -4718,13 +4955,13 @@
     fieldSignal.className = 'fieldSignal' + (tone ? ' ' + tone : '');
   }
 
-  function bindVoxelMesh(mesh) {
+  function bindVoxelMesh(mesh, attributes = loc) {
     gl.bindBuffer(gl.ARRAY_BUFFER, mesh.buffer);
     const stride = 9 * 4;
-    gl.enableVertexAttribArray(loc.pos); gl.vertexAttribPointer(loc.pos, 3, gl.FLOAT, false, stride, 0);
-    gl.enableVertexAttribArray(loc.normal); gl.vertexAttribPointer(loc.normal, 3, gl.FLOAT, false, stride, 3 * 4);
-    gl.enableVertexAttribArray(loc.uv); gl.vertexAttribPointer(loc.uv, 2, gl.FLOAT, false, stride, 6 * 4);
-    gl.enableVertexAttribArray(loc.type); gl.vertexAttribPointer(loc.type, 1, gl.FLOAT, false, stride, 8 * 4);
+    gl.enableVertexAttribArray(attributes.pos); gl.vertexAttribPointer(attributes.pos, 3, gl.FLOAT, false, stride, 0);
+    gl.enableVertexAttribArray(attributes.normal); gl.vertexAttribPointer(attributes.normal, 3, gl.FLOAT, false, stride, 3 * 4);
+    gl.enableVertexAttribArray(attributes.uv); gl.vertexAttribPointer(attributes.uv, 2, gl.FLOAT, false, stride, 6 * 4);
+    gl.enableVertexAttribArray(attributes.type); gl.vertexAttribPointer(attributes.type, 1, gl.FLOAT, false, stride, 8 * 4);
   }
   function drawMesh(mesh) { if (!mesh || mesh.count === 0) return; bindVoxelMesh(mesh); gl.drawArrays(gl.TRIANGLES, 0, mesh.count); }
   function drawWorldMeshes(kind) {
@@ -4823,9 +5060,19 @@
 
   function buildDynamicMesh(time) {
     const arr = [];
+    for (const orb of bileOrbs) {
+      pushBox(arr, orb.x - .14, orb.y - .14, orb.z - .14, .28, .28, .28, 23);
+      for (let i = 1; i <= 3; i++) {
+        const size = .2 - i * .045;
+        const offset = i * .043;
+        pushBox(arr, orb.x - orb.vx * offset - size / 2, orb.y - orb.vy * offset - size / 2,
+          orb.z - orb.vz * offset - size / 2, size, size, size, 23);
+      }
+    }
     for (const e of enemies) {
-      const stats = e.variant || enemyVariantStats(e.x, e.z);
-      const scale = stats.scale || 1;
+      if (e.dead || e.hp <= 0) continue;
+      const stats = e.variant;
+      const scale = stats.scale;
       const bob = Math.sin(e.phase * 5) * .05;
       const x = e.x, y = e.y + bob, z = e.z;
       // Rotated block-monster silhouette: it turns as it moves, so the eye face points at you.
@@ -4836,8 +5083,10 @@
       const blinkPhase = (time + (e.blinkSeed || 0) * 9.0) % blinkCycle;
       const doubleBlink = (e.blinkSeed || 0) > .68 && blinkPhase > .20 && blinkPhase < .30;
       const blinking = blinkPhase < .10 || doubleBlink;
-      const eyeType = blinking ? 21 : (stats.eyeType || 12);
-      const mouthOpen = (e.mouthOpenTimer || 0) > 0;
+      const winding = e.windup > 0;
+      const warning = winding ? 1 - e.windup / stats.windup : 0;
+      const eyeType = winding ? 9 : blinking ? 21 : stats.eyeType;
+      const mouthOpen = winding || e.attackPose > 0 || e.mouthOpenTimer > 0;
       const moveBlend = Math.max(0, Math.min(1, e.moveBlend || 0));
       const walkRate = stats.kind === 'speedy' ? 7.4 : (stats.kind === 'brute' ? 4.2 : 5.4);
       const walkSwing = Math.sin(e.phase * walkRate) * .52 * moveBlend;
@@ -4846,27 +5095,70 @@
       const attackProgress = 1 - Math.max(0, Math.min(1, (e.attackPose || 0) / .34));
       const attackReach = (e.attackPose || 0) > 0 ? Math.sin(attackProgress * Math.PI) : 0;
       const idleSway = Math.sin(time * 1.7 + (e.blinkSeed || 0) * 8) * .035;
-      const armBase = .16 + reach * .84 + idleSway;
+      const armBase = .16 + reach * .84 + idleSway + warning * 1.15;
       const armSwingScale = 1 - reach * .72;
       const leftArmPitch = armBase + walkSwing * armSwingScale + attackReach * (1.42 - armBase);
       const rightArmPitch = armBase - walkSwing * armSwingScale + attackReach * (1.42 - armBase);
       const elbowBend = .30 * (1 - reach) * (1 - attackReach);
-      pushBoxY(arr, x, y, z, -.18*scale, 0, -.18*scale, .22*scale, .45*scale, .22*scale, yaw, limbType);
-      pushBoxY(arr, x, y, z,  .02*scale, 0, -.18*scale, .22*scale, .45*scale, .22*scale, yaw, limbType);
-      pushBoxY(arr, x, y, z, -.18*scale, 0,  .02*scale, .22*scale, .45*scale, .22*scale, yaw, limbType);
-      pushBoxY(arr, x, y, z,  .02*scale, 0,  .02*scale, .22*scale, .45*scale, .22*scale, yaw, limbType);
-      pushBoxY(arr, x, y, z, -.34*scale, .36*scale, -.24*scale, .68*scale, .95*scale, .48*scale, yaw, bodyType);
-      pushZombieArm(arr, x, y, z, -.45*scale, leftArmPitch, elbowBend, yaw, scale, bodyType);
-      pushZombieArm(arr, x, y, z,  .45*scale, rightArmPitch, elbowBend, yaw, scale, bodyType);
-      pushBoxY(arr, x, y, z, -.42*scale, 1.22*scale, -.35*scale, .84*scale, .78*scale, .70*scale, yaw, bodyType);
-      pushBoxY(arr, x, y, z, -.22*scale, 1.62*scale, -.39*scale, .12*scale, .12*scale, .06*scale, yaw, eyeType);
-      pushBoxY(arr, x, y, z,  .10*scale, 1.62*scale, -.39*scale, .12*scale, .12*scale, .06*scale, yaw, eyeType);
+      const box = (bx, by, bz, w, h, d, material) =>
+        pushBoxY(arr, x, y, z, bx * scale, by * scale, bz * scale, w * scale, h * scale, d * scale, yaw, material);
+
+      // Two independently swinging legs replace the solid block of feet.
+      for (const side of [-1, 1]) {
+        pushBoxJointY(arr, x, y, z, (side * .15 - .12) * scale, 0, -.14 * scale,
+          .24 * scale, .57 * scale, .28 * scale, .53 * scale, 0, side * walkSwing, yaw, limbType);
+      }
+      const coat = stats.kind === 'normal' ? 37 : limbType;
+      box(-.34, .5, -.24, .68, .82, .48, coat);
+      box(-.35, .49, -.25, .7, .1, .5, 38);
+      const shoulders = e.big ? .58 : .45;
+      pushZombieArm(arr, x, y, z, -shoulders * scale, leftArmPitch, elbowBend, yaw, scale, bodyType);
+      pushZombieArm(arr, x, y, z, shoulders * scale, rightArmPitch, elbowBend, yaw, scale, bodyType);
+
+      // Keep the head and facial details together through the windup and lunge.
+      const lean = .09 * warning - .18 * attackReach - (stats.kind === 'speedy' ? .12 : 0);
+      box(-.42, 1.22, lean - .35, .84, .78, .7, bodyType);
+      box(-.33, 1.55, lean - .363, .66, .22, .03, 39);
+      const eyeHeight = winding ? .17 : .11;
+      for (const side of [-1, 1]) {
+        box(side * .18 - .074, 1.6, lean - .39, .148, eyeHeight, .055, eyeType);
+      }
+      const jaw = mouthOpen ? .19 : .065;
+      box(-.19, 1.49 - jaw, lean - .38, .38, jaw, .045, 39);
       if (mouthOpen) {
-        pushBoxY(arr, x, y, z, -.13*scale, 1.33*scale, -.392*scale, .26*scale, .18*scale, .055*scale, yaw, 39);
-        pushBoxY(arr, x, y, z, -.12*scale, 1.46*scale, -.405*scale, .07*scale, .06*scale, .04*scale, yaw, 40);
-        pushBoxY(arr, x, y, z,  .05*scale, 1.46*scale, -.405*scale, .07*scale, .06*scale, .04*scale, yaw, 40);
+        box(-.14, 1.44, lean - .39, .075, .055, .04, 40);
+        box(.07, 1.44, lean - .39, .075, .055, .04, 40);
+      }
+      if (stats.kind === 'brute') {
+        for (const side of [-1, 1]) {
+          box(side * .52 - .19, 1.01, -.31, .38, .4, .62, 36);
+          box(side * .52 - .18, 1.28, -.32, .36, .09, .64, 13);
+        }
+        box(-.45, 1.77, lean - .405, .9, .16, .77, 36);
+        box(-.27, .72, -.27, .54, .39, .08, 35);
+      } else if (stats.kind === 'spitter') {
+        for (const side of [-1, 1]) {
+          box(side * .38 - .097, 1.27, lean - .405, .194, .25, .31, 47);
+          box(side * .38 - .056, 1.32, lean - .43, .112, .14, .045, 23);
+        }
+        box(-.16, .84, -.29, .32, .35, .085, 23);
+        if (winding) {
+          const size = .09 + warning * .21;
+          box(-size / 2, 1.4 - size / 2, lean - .4 - size, size, size, size, 23);
+        }
+      } else if (stats.kind === 'speedy') {
+        box(-.09, 1.98, lean - .3, .18, .16, .59, 43);
+        box(-.09, 2.14, lean - .08, .18, .09, .31, 43);
+        box(-.36, 1.08, -.27, .72, .1, .54, 43);
+      } else if (stats.kind === 'grey') {
+        box(-.46, 1.78, lean - .42, .92, .28, .83, 36);
+        box(-.47, 1.24, lean - .32, .94, .56, .68, 36);
+        box(-.39, 1.16, -.32, .78, .16, .64, 54);
+        box(-.07, .63, -.27, .14, .52, .06, 35);
       } else {
-        pushBoxY(arr, x, y, z, -.13*scale, 1.39*scale, -.392*scale, .26*scale, .045*scale, .055*scale, yaw, 39);
+        box(-.42, 1.88, lean - .36, .58, .14, .73, 11);
+        box(-.26, .75, -.26, .22, .24, .05, 38);
+        box(.12, .94, -.26, .15, .07, .05, 40);
       }
     }
     for (const p of pickups) {
@@ -4946,15 +5238,17 @@ function currentWaterIsDangerous() {
     if (GAME_OPTIONS.timeMode === 'day') dayAmount = 1;
     else if (GAME_OPTIONS.timeMode === 'night') dayAmount = 0;
     else dayAmount = Math.max(0, Math.min(1, (sunY + 0.18) / 0.9));
-    const dusk = 1 - Math.abs(dayAmount - 0.45) / 0.45;
-    let sky = [
-      0.05 + dayAmount * 0.47 + Math.max(0, dusk) * 0.12,
-      0.08 + dayAmount * 0.62 + Math.max(0, dusk) * 0.08,
-      0.16 + dayAmount * 0.72
-    ];
-    sky = skyOptionColor(sky);
-    clearSkyGradient(sky);
-    gl.enable(gl.DEPTH_TEST);
+    const dusk = Math.max(0, 1 - Math.abs(dayAmount - .3) / .4);
+    const sky = skyOptionColor([
+      .045 + dayAmount * .19 + dusk * .14,
+      .07 + dayAmount * .49 + dusk * .08,
+      .16 + dayAmount * .71
+    ]);
+    const horizon = skyOptionColor([
+      .14 + dayAmount * .62 + dusk * .47,
+      .19 + dayAmount * .66 + dusk * .19,
+      .31 + dayAmount * .62 + dusk * .02
+    ]);
     gl.disable(gl.CULL_FACE);
 
     const aspect = canvas.width / canvas.height;
@@ -4964,18 +5258,23 @@ function currentWaterIsDangerous() {
     const view = mat4LookAt(e, [e[0] + d[0], e[1] + d[1], e[2] + d[2]], [0, 1, 0]);
     const mvp = mat4Mul(proj, view);
 
+    drawSky(view, aspect, sky, horizon, sunAngle);
     gl.useProgram(voxelProgram);
     gl.uniformMatrix4fv(loc.mvp, false, mvp);
     gl.uniform3f(loc.cam, e[0], e[1], e[2]);
     gl.uniform1f(loc.time, time);
     gl.uniform3f(loc.light, Math.cos(sunAngle) * 0.68, Math.max(-0.18, sunY), Math.sin(sunAngle + 0.7) * 0.68);
-    gl.uniform3f(loc.sky, sky[0], sky[1], sky[2]);
+    gl.uniform3fv(loc.sky, horizon);
     gl.uniform1f(loc.day, dayAmount);
     gl.uniform1f(loc.fog, GAME_OPTIONS.fog ? 1 : 0);
     gl.uniform1f(loc.waterStyle, getWaterStyleForBiome());
     gl.disable(gl.BLEND);
     gl.depthMask(true);
     drawWorldMeshes('opaque');
+    const detailRange = (touchMode ? 24 : 36) + CHUNK_SIZE * .71;
+    for (const chunk of chunkMeshes.values()) {
+      if (Math.hypot(chunk.centerX - e[0], chunk.centerZ - e[2]) < detailRange) drawMesh(chunk.detail);
+    }
 
     buildDynamicMesh(time);
     drawMesh(meshes.dynamic);
@@ -4987,6 +5286,9 @@ function currentWaterIsDangerous() {
     drawWorldMeshes('water');
     gl.depthMask(true);
     gl.disable(gl.BLEND);
+    if (gunUnlocked() && !deathState.active && !mission.completed && !worldRebuildState.active && !isMenuOpen()) {
+      blaster.render(player, time, dayAmount, touchMode);
+    }
   }
 
   function loop(now) {
@@ -5009,6 +5311,7 @@ function currentWaterIsDangerous() {
     edits = new Map();
     loadedChunks = new Set();
     enemies = [];
+    bileOrbs = [];
     pickups = [];
     c4Charges = [];
     toxicBarrels = [];
@@ -5022,6 +5325,7 @@ function currentWaterIsDangerous() {
     player.kills = 0;
     player.headshots = 0;
     player.deaths = 0;
+    player.shotAge = 1;
     cancelReload();
     player.shotCooldown = 0;
     mission.quickBiome = activeQuickBiome;
@@ -5096,6 +5400,7 @@ function currentWaterIsDangerous() {
     // Center landmark and starting chunks.
     player.pos = [0.5, 18, 0.5];
     ensureChunks(true);
+    mapEnemyTerrain();
     mission.landingZone = findLandingZone();
     mission.zoneMarkers = [];
     mission.uplinkSeconds = 0;
@@ -5426,6 +5731,9 @@ function currentWaterIsDangerous() {
   canvas.addEventListener('pointerup', clearLook);
   canvas.addEventListener('pointercancel', clearLook);
 
+  const blaster = window.createVoxelBlaster(gl, {
+    createProgram, pushBox, makeMesh, bindVoxelMesh, mat4Perspective, mat4Mul
+  });
   initSettings();
   registerPwaHooks();
   gl.enable(gl.DEPTH_TEST);
