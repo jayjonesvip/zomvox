@@ -61,11 +61,50 @@ ZomVox is listed on [IGDB](https://www.igdb.com/) and [DEAD.ARMY](https://dead.a
 - Bite recovery loop: the first zombie bite starts a slowly fading red vignette and a 60-second recovery window; another bite before recovery downs the player.
 - Menu-safe gameplay pause so the player does not take damage before pressing Play.
 
+## Daily Island and Survivor Record
+
+**Start Hunt** keeps the random Frontier Hunt and its session perks. **Daily Island** uses the UTC date to choose a shared terrain seed, biome, infected goal and crate layout. Enemy encounters stay dynamic. Every daily attempt starts with a clean perk set. Returning to base restores the regular hunt perks.
+
+The island refreshes at midnight UTC. A hunt already in progress counts toward the day it started. Retry as often as you like. Your highest successful score wins, with faster time breaking ties. Win on consecutive dates to build a streak. **Share result** opens the native share sheet or copies the result when supported.
+
+**Survivor Record** tracks overall and per-biome results in local browser storage. It works offline and stays on this device. Clearing site data removes it. Previous versions counted individual lives, so those totals are kept separate. Reviving continues the same hunt. Giving up, rerolling or leaving an active island counts as an unsuccessful hunt when the browser delivers the page exit event.
+
+### Grades
+
+The clock tracks gameplay from touchdown through extraction, excluding menus and revive screens. Your performance across all lives contributes to the final grade.
+
+| Category | Points |
+|---|---:|
+| Successful extraction | 40 |
+| Accuracy against infected | 15 |
+| Share of kills that were headshots | 15 |
+| Damage avoided, down to zero points at 100 total damage | 15 |
+| Speed, full credit within 30 seconds plus 5 per target, zero at twice that time | 10 |
+| No revives | 5 |
+
+S starts at 90, A at 80, B at 70, C at 60 and D at 40. Giving up earns F. Grades and commendations never change difficulty.
+
+### Hidden crates
+
+Walk within reach to open a crate. Look for a floating turquoise diamond to collect one relic per biome. Crates are optional, on dry ground outside the insertion area, and never block movement.
+
+| Tier | Per-island roll | Reward |
+|---|---|---|
+| Common | 2–4 | Half a standard supply pickup |
+| Uncommon | 1–2 | One standard supply pickup |
+| Rare | 30% | An available perk, or supplies if all are equipped |
+| Epic | 10% | Double pickup range for 30 seconds |
+| Legendary | 2% | A permanent gold reticle option in Survivor Record, then the epic bonus on later finds |
+
+Placement depends on available connected ground. Run `node --test tests/hunts.test.cjs` to check daily selection, grading, streaks and storage without installing dependencies.
+
 ## Game Flow
 
 ```mermaid
 flowchart TD
     A[ZomVox splash] --> B[Main menu]
+    B --> Q[Daily Island]
+    Q --> E
     B --> C[Frontier Hunt]
     C --> D[Random island and 20 to 40 target]
     D --> E[Insertion drop]
@@ -74,16 +113,17 @@ flowchart TD
     G --> H{Target cleared?}
     H -->|Cleared| X[Return to the drop zone]
     X --> Y[Hold uplink under pressure for eight seconds]
-    Y --> I[Extraction debrief]
-    I -->|Yes| M[Extraction meter]
+    Y --> I[Graded hunt report]
+    I -->|Retry daily| Q
+    I -->|Next island| M[Extraction meter]
     M --> D
-    I -->|No| B
+    I -->|Return to base| B
     H -->|Still hunting| J{Player dies?}
     J -->|Active| G
     J -->|Downed| K[Mission Command checks signal]
     K -->|Yes| L[Reviving meter]
     L --> G
-    K -->|No| B
+    K -->|No| I
 ```
 
 ## Desktop Controls
@@ -95,7 +135,7 @@ flowchart TD
 - `Space`: jump
 - `C`: place C4 if equipped
 - `Shift`: sprint
-- `N`: roll a new hunt island
+- `N`: roll a new regular hunt island or restart the same daily island
 
 ## Mobile Controls
 
@@ -126,7 +166,7 @@ Common tuning options live in `config.js` under `window.ZOMVOX_CONFIG`. Edit tha
 
 ```js
 window.ZOMVOX_CONFIG = {
-  buildVersion: '2026.12.14.3',
+  buildVersion: '2026.12.14.4',
   initialSeed: 729641,
 
   environment: {
@@ -288,6 +328,10 @@ Mission command lines are visual radio comms toasts in the HUD instead of browse
 |   |-- mixer-runtime.js
 |   |-- ambience.js
 |   `-- index.js
+|-- hunts.js
+|-- hunt-ui.js
+|-- hunts.css
+|-- tests/hunts.test.cjs
 |-- styles.css
 |-- script.js
 |-- blaster.js
@@ -309,6 +353,8 @@ Mission command lines are visual radio comms toasts in the HUD instead of browse
 - `sound.js`: tiny compatibility loader that keeps the old script entry point while loading the split audio engine in order.
 - `audio/`: pure procedural Web Audio effects split by responsibility: config/RNG, DSP helpers, weapons, foley/UI, formant voices, mixer/runtime routing, ambience, and cue dispatch.
 - `styles.css`: visual styling, responsive mobile layout, splash screen, health/ammo HUD, death overlay, world rebuild overlay, and touch controls.
+- `hunts.js` contains the daily selection, loot rolls, scoring and record rules.
+- `hunt-ui.js` and `hunts.css` render the daily menu, report, sharing and career views.
 - `blaster.js` draws and animates the first-person model and charge meter.
 - `script.js`: WebGL setup, procedural terrain, fixed world chunks, movement, combat, enemy behavior, pickups, world rebuilding, HUD updates, and game loop.
 - `assets/`: splash screen, favicon files, title/social images, weapon sprite sheet, and optional cue audio files such as `zombieMoan.mp3`.
