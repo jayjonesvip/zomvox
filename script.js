@@ -313,7 +313,7 @@
     'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight',
     'Space', 'ShiftLeft', 'ShiftRight'
   ]);
-  const BUILD_VERSION = configString(CONFIG, 'buildVersion', '2026.12.14.5');
+  const BUILD_VERSION = configString(CONFIG, 'buildVersion', '2026.12.14.6');
   const COMMS_DROP_IN = configString(COMMS_CONFIG, 'dropIn', 'Clear {zombieTotal} infected on {islandName}, then return to the drop zone.');
   const COMMS_EXFIL = configString(COMMS_CONFIG, 'extraction', 'Follow the beacon. Hold the drop zone for {extractionSeconds} seconds.');
   const COMMS_HUNT_COMPLETE = configString(COMMS_CONFIG, 'huntComplete', 'Extraction confirmed. Ready for the next island?');
@@ -2060,6 +2060,16 @@
       if(t < 54.5) return vec3(0.25, 0.31, 0.33); /* basalt */
       if(t < 55.5) return vec3(0.36, 0.81, 0.92); /* frost */
       if(t < 56.5) return vec3(0.94, 0.21, 0.03); /* cinder */
+      // Dustfield terminal materials, in terminal.js palette order.
+      if(t < 57.5) return vec3(.095, .17, .21);
+      if(t < 58.5) return vec3(.06, .55, .55);
+      if(t < 59.5) return vec3(1.0, .61, .115);
+      if(t < 60.5) return vec3(.92, .84, .67);
+      if(t < 61.5) return vec3(.56, .59, .56);
+      if(t < 62.5) return vec3(.99, .88, .58);
+      if(t < 63.5) return vec3(.78, .31, .15);
+      if(t < 64.5) return vec3(.24, .35, .38);
+      if(abs(t - 66.0) < .5) return vec3(.52, .83, .9); /* window */
       return vec3(1.0, 0.45, 0.18); /* particles */
     }
     void main(){
@@ -2144,6 +2154,10 @@
       if(vType > 40.5 && vType < 41.5) light += 0.14 * (sin(uTime * 2.4) * 0.5 + 0.5);
       if(vType > 12.5) light += 0.22;
       if(vType > 55.5 && vType < 56.5) light += .55 + .2 * sin(4.0 * uTime + vWorld.x);
+      if(vType > 56.5 && vType < 64.5){
+        light = .34 + light * .61;
+        if(abs(vType - 62.0) < .5) light = 1.24;
+      }
       color *= light * vShade;
       if(uFog > 0.5){
         float dist = length(vWorld - uCam);
@@ -2152,6 +2166,10 @@
       }
       color += vec3(0.03, 0.05, 0.10) * (1.0 - uDay);
       float alpha = (vType > 29.5 && vType < 30.5) ? 0.62 : ((vType > 6.5 && vType < 7.5) ? (uWaterStyle > 1.5 ? 0.68 : mix(0.63, 0.72, uWaterStyle)) : 1.0);
+      if(abs(vType - 66.0) < .5){
+        float glint = fract((vWorld.x + vWorld.z - vWorld.y * .52) * .65);
+        alpha = .12 + .19 * step(.89, glint);
+      }
       gl_FragColor = vec4(color, alpha);
     }
   `;
@@ -2303,6 +2321,7 @@
       tower: dustfieldPoint(cx, cz, dirX, dirZ, sideX, sideZ, towerAlong, side * (halfWidth + 8)),
       hangar: dustfieldPoint(cx, cz, dirX, dirZ, sideX, sideZ, hangarAlong, side * (halfWidth + 10))
     };
+    dustfieldPlanCache.terminal = createDustfieldTerminal(dustfieldPlanCache);
     dustfieldPlanSeed = currentSeed;
     return dustfieldPlanCache;
   }
@@ -2336,7 +2355,7 @@
   function dustfieldProtectedAt(x, z, margin = 0, plan = dustfieldPlan()) {
     return dustfieldRunwayAt(x, z, margin, plan) ||
       dustfieldRectAt(x, z, plan.tower, 4, 4, margin) ||
-      dustfieldRectAt(x, z, plan.hangar, 6, 4, margin);
+      plan.terminal.contains(x, z, margin);
   }
 
   function terrainHeight(x, z) {
@@ -2805,38 +2824,12 @@
     genSetChunkBlock(plan.tower.x, baseY + 10, plan.tower.z, BLOCK.RED_LIGHT, x0, z0);
   }
 
-  function stampDustfieldHangar(plan, x0, z0) {
-    const baseY = plan.elevation + 1;
-    const rx = 5, rz = 3, height = 4;
-    const openDx = plan.sideX ? -Math.sign(plan.sideX * plan.side) * rx : null;
-    const openDz = plan.sideZ ? -Math.sign(plan.sideZ * plan.side) * rz : null;
-    for (let dx = -rx; dx <= rx; dx++) {
-      for (let dz = -rz; dz <= rz; dz++) {
-        genSetChunkBlock(plan.hangar.x + dx, plan.elevation, plan.hangar.z + dz, BLOCK.ASPHALT, x0, z0);
-        const edge = Math.abs(dx) === rx || Math.abs(dz) === rz;
-        if (!edge) continue;
-        const entrance = (openDx !== null && dx === openDx && Math.abs(dz) <= 1) ||
-          (openDz !== null && dz === openDz && Math.abs(dx) <= 1);
-        for (let y = 0; y < height; y++) {
-          if (entrance && y < 3) continue;
-          const worn = y === 2 && seededHash(plan.hangar.x + dx * 5 + y, plan.hangar.z + dz * 7) > .82;
-          genSetChunkBlock(plan.hangar.x + dx, baseY + y, plan.hangar.z + dz, worn ? BLOCK.METAL : BLOCK.BRICK, x0, z0);
-        }
-      }
-    }
-    for (let dx = -rx; dx <= rx; dx++) {
-      for (let dz = -rz; dz <= rz; dz++) {
-        genSetChunkBlock(plan.hangar.x + dx, baseY + height, plan.hangar.z + dz, BLOCK.METAL, x0, z0);
-      }
-    }
-  }
-
   function stampDustfieldDebris(plan, x0, z0) {
     for (let i = 0; i < 11; i++) {
       const ox = Math.floor((seededHash(i * 19.1 + 7, plan.hangar.x) - .5) * 18);
       const oz = Math.floor((seededHash(plan.hangar.z, i * 23.7 - 4) - .5) * 14);
-      const x = plan.hangar.x + ox;
-      const z = plan.hangar.z + oz;
+      const x = plan.hangar.x + (plan.sideX ? oz : ox);
+      const z = plan.hangar.z + (plan.sideX ? ox : oz);
       if (dustfieldProtectedAt(x, z, 1, plan)) continue;
       const stack = 1 + Math.floor(seededHash(x * 3.2 + i, z * 2.9 - i) * 2.2);
       const type = seededHash(x - i * 4, z + i * 6) > .38 ? BLOCK.WOOD : BLOCK.METAL;
@@ -2856,7 +2849,9 @@
       }
     }
     stampDustfieldTower(plan, x0, z0);
-    stampDustfieldHangar(plan, x0, z0);
+    if (plan.terminal.contains(x0 + CHUNK_SIZE / 2, z0 + CHUNK_SIZE / 2, CHUNK_SIZE / 2)) {
+      plan.terminal.stamp((x, y, z, type) => genSetChunkBlock(x, y, z, type, x0, z0));
+    }
     stampDustfieldDebris(plan, x0, z0);
   }
 
@@ -3028,12 +3023,13 @@
   const uvs = [[0,0], [0,1], [1,1], [1,0]];
 
   function neighborHidesFace(type, neighborType) {
-    if (!neighborType) return false;
+    if (!neighborType || neighborType === createDustfieldTerminal.FURNITURE) return false;
+    if (neighborType === createDustfieldTerminal.GLASS) return type === neighborType;
     if (type === BLOCK.WATER) return true;
     return neighborType !== BLOCK.WATER;
   }
   function usesTransparentMesh(type) {
-    return type === BLOCK.WATER || type === BLOCK.SHUTDOWN_PAD;
+    return type === BLOCK.WATER || type === BLOCK.SHUTDOWN_PAD || type === createDustfieldTerminal.GLASS;
   }
   function pushFace(arr, x, y, z, face, type) {
     for (const idx of tri) {
@@ -3256,7 +3252,8 @@
       for (let z = z0; z < z0 + CHUNK_SIZE; z++) {
         for (let y = 0; y <= MAX_Y + 26; y++) {
           const type = getBlock(x, y, z);
-          if (!type) continue;
+          // The seats and baggage use solid cells but have open, custom meshes.
+          if (!type || type === createDustfieldTerminal.FURNITURE) continue;
           const arr = usesTransparentMesh(type) ? water : opaque;
           for (const f of faces) {
             const nt = getBlock(x + f.n[0], y + f.n[1], z + f.n[2]);
@@ -3274,6 +3271,13 @@
             }
           }
         }
+      }
+    }
+    // Batch the entire terminal trim once, even where its shell crosses chunks.
+    if (biome === 'dustfield') {
+      const plan = dustfieldPlan();
+      if (chunkCoord(plan.hangar.x) === cx && chunkCoord(plan.hangar.z) === cz) {
+        plan.terminal.build(opaque, detail, pushBox);
       }
     }
     const ck = chunkKey(cx, cz);
