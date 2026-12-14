@@ -28,7 +28,7 @@ ZomVox is listed on [IGDB](https://www.igdb.com/) and [DEAD.ARMY](https://dead.a
 - Splash screen build label using `BUILD_VERSION` plus the deployed document timestamp.
 - Favicon assets for browser tabs and installed shortcuts.
 - Procedural voxel terrain with themed islands: forest, dunes, rocky, swamp, ashlands, tundra, and Dustfield.
-- Dustfield adds a mostly flat desert safe-haven island with a long asphalt runway, runway markings, a control tower, an abandoned building, debris, and sparse cacti.
+- Dustfield adds a mostly flat desert safe-haven island with a long asphalt runway, runway markings, a control tower, an abandoned passenger terminal with a check-in desk and waiting area, debris, and sparse cacti.
 - Procedural shader detail on grass block tops, thicker grassy side bands, and textured dirt faces.
 - Biome-specific cover includes swaying grass, wildflowers, mushrooms, reeds, scrub, stone cairns, cinders and frost crystals. Nearby chunks draw this layer independently of terrain collision.
 - A directional sky with stars, sun and moon follows the day cycle. Tree canopies shade the ground.
@@ -180,7 +180,7 @@ Common tuning options live in `config.js` under `window.ZOMVOX_CONFIG`. Edit tha
 
 ```js
 window.ZOMVOX_CONFIG = {
-  buildVersion: '2026.12.14.5',
+  buildVersion: '2026.12.14.6',
   initialSeed: 729641,
 
   environment: {
