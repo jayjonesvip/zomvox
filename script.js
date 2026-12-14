@@ -253,8 +253,8 @@
   const WORLD_HEIGHT = MAX_Y + 27; // Includes the cloud layer above playable terrain.
   const world = new Uint8Array(WORLD_WIDTH * WORLD_WIDTH * WORLD_HEIGHT);
   // Keep the original generated cells for physics, shadows and navigation.
-  // The mesh pass substitutes one model per plant, including across chunk seams.
-  const plantCells = new Uint8Array(world.length);
+  // Custom plant and tower models replace only their visual block faces.
+  const customMeshCells = new Uint8Array(world.length);
   const plantsByChunk = new Map();
   let edits = new Map();
   let loadedChunks = new Set();
@@ -317,7 +317,7 @@
     'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight',
     'Space', 'ShiftLeft', 'ShiftRight'
   ]);
-  const BUILD_VERSION = configString(CONFIG, 'buildVersion', '2026.12.14.7');
+  const BUILD_VERSION = configString(CONFIG, 'buildVersion', '2026.12.14.8');
   const COMMS_DROP_IN = configString(COMMS_CONFIG, 'dropIn', 'Clear {zombieTotal} infected on {islandName}, then return to the drop zone.');
   const COMMS_EXFIL = configString(COMMS_CONFIG, 'extraction', 'Follow the beacon. Hold the drop zone for {extractionSeconds} seconds.');
   const COMMS_HUNT_COMPLETE = configString(COMMS_CONFIG, 'huntComplete', 'Extraction confirmed. Ready for the next island?');
@@ -1334,6 +1334,7 @@
     huntUI.menu();
   }
   let crates = [];
+  const crateTiles = new Set();
 
   function saveCareer() {
     try {
@@ -2092,6 +2093,17 @@
       if(t < 81.5) return vec3(.7, .22, .065); /* russet */
       if(t < 82.5) return vec3(.94, .43, .06); /* copper */
       if(t < 83.5) return vec3(1., .71, .09); /* gold */
+      if(t < 84.5) return vec3(.48, .51, .44); /* forest granite */
+      if(t < 85.5) return vec3(.79, .44, .23); /* sandstone */
+      if(t < 86.5) return vec3(.44, .50, .57); /* slate */
+      if(t < 87.5) return vec3(.36, .42, .33); /* bog stone */
+      if(t < 88.5) return vec3(.28, .25, .27); /* volcanic rock */
+      if(t < 89.5) return vec3(.46, .59, .68); /* blue granite */
+      if(t < 90.5) return vec3(.66, .48, .33); /* desert limestone */
+      if(t < 91.5) return vec3(.12, .44, .55); /* tower glazing */
+      if(t < 92.5) return vec3(.94, .69, .4); /* sandstone cap */
+      if(t < 93.5) return vec3(.73, .76, .75); /* quartz */
+      if(t < 94.5) return vec3(.79, .65, .43); /* caliche */
       return vec3(1.0, 0.45, 0.18); /* particles */
     }
     void main(){
@@ -2111,6 +2123,9 @@
         color = mix(color, color * vec3(0.72, 0.92, 0.66), tuft * 0.36);
         color += vec3(0.04, 0.10, 0.015) * fleck;
         color -= vec3(0.025, 0.055, 0.01) * blade;
+        vec2 sod = floor(vWorld.xz * 4.) * .25;
+        float clearing = sin(sod.x * 1.2 + sin(sod.y)) + sin(sod.y * 1.7 - sod.x * .3);
+        color += vec3(.115,.059,-.032) * smoothstep(.32,1.85,clearing + .34 * fleck);
       }
       if((vType < 1.5 && n.y <= 0.55) || (vType > 1.5 && vType < 2.5)){
         float dirtDark = step(0.68, hash(floor(vWorld.xy * 5.0 + vWorld.zz)));
@@ -2136,8 +2151,61 @@
         color *= 0.8 + hash(floor(vWorld.xz * 3.0 + vWorld.yy * 4.0)) * 0.5;
       }
       if(vType > 5.5 && vType < 6.5){
-        float drift = sin(floor(vWorld.x * 8.0) * .47 + sin(floor(vWorld.z * 8.0) * .24));
-        color += vec3(.06,.036,.012) * drift;
+        vec2 sand = floor(vWorld.xz * 9.) / 9.;
+        float drift = sin(5. * sand.x + 1.8 * sand.y + 1.55 * sin(sand.y * 1.32 + sand.x));
+        color += vec3(.068,.055,.024) * drift;
+        color += vec3(.06,.05,.03) * step(.78, drift);
+        color *= 1. - .22 * step(.974, hash(sand));
+      }
+      if(abs(vType - 26.) < .5 && n.y > .5){
+        vec2 mud = floor(vWorld.xz * 6.) / 6.;
+        float wet = sin(mud.x * 1.55 + sin(mud.y * 2.)) + sin(mud.y * 3.4);
+        color = mix(color, vec3(.15,.225,.19), smoothstep(1.2,1.52,wet));
+        color += vec3(.058,.09,.033) * step(.79, hash(floor(mud * 2.)));
+        color += vec3(.054,.093,.092) * step(1.72, wet) * step(.45, hash(vec2(floor(mud.x),mud.y)));
+      }
+      if(vType > 30.5 && vType < 32.5 && n.y > .5){
+        vec2 frost = floor(vWorld.xz * 10.) / 10.;
+        float ridge = sin(frost.x * 1.4 + sin(frost.y * 2.2) + frost.y * 3.);
+        color -= vec3(.098,.058,.009) * step(.6, ridge);
+        if(vType > 31.5) color += .18 * step(.975, fract(frost.x * .38 + ridge * .15));
+      }
+      if(abs(vType - 27.) < .5 && n.y > .5){
+        float fleck = hash(floor(vWorld.xz * 7.));
+        color += vec3(.105,.075,.06) * step(.89, fleck);
+      }
+      if(vType > 83.5 && vType < 90.5){
+        // World-aligned beds run across adjacent blocks. Small offsets
+        // break their edges into chips at a finer scale than the block grid.
+        // Offset the sampling plane slightly so the constant face coordinate
+        // cannot jump between two cells under perspective interpolation.
+        vec3 p = floor(vWorld * 8. + .17) * .125;
+        float u = p.x + p.z;
+        float v = abs(n.y) > .5 ? p.z : p.y;
+        float grainId = hash(vec2(u, v));
+        float bed = v * 1.45 + u * .21 + .11 * sin(u * 1.7) + grainId * .1;
+        float layer = hash(vec2(floor(bed), floor(u * .31)));
+        float fracture = fract(u * .53 + floor(bed) * .22 + grainId * .08);
+        color *= .79 + layer * .34 + grainId * .13;
+        color *= 1. - .22 * step(.84, fract(bed));
+        color *= 1. - .32 * step(.94, fracture);
+        if(fract(bed) < .125 && layer > .61){
+          if(abs(vType - 88.) < .5) color += vec3(.71,.13,.018);
+          else color += vec3(.19,.164,.12);
+        }
+        if(abs(vType - 84.) < .5 || abs(vType - 87.) < .5){
+          float moss = step(.62, hash(floor(vec2(u, v) * 1.7)));
+          color = mix(color, vec3(.31,.46,.12), moss * .58);
+        }
+        if(abs(vType - 89.) < .5 && n.y > .5) color += .2 * step(.41, layer);
+      }
+      if(abs(vType - 91.) < .5){
+        float reflection = fract(vUv.x - vUv.y * .38);
+        color = mix(vec3(.05,.18,.24), vec3(.2,.66,.78), vUv.y);
+        color += vec3(.18,.24,.24) * step(.8, reflection);
+        color += vec3(.15,.24,.27) * step(.956, vUv.y);
+        float console = step(vUv.y,.14) * step(.34,hash(floor(vec2(vUv.x * 12., vUv.y * 21.))));
+        color += console * vec3(.88,.53,.12) * (1. - .7 * uDay);
       }
       if(vType > 24.5 && vType < 25.5 && abs(n.y) < 0.5){
         vec2 rib = vec2((vWorld.x + vWorld.z) * 8.0, vWorld.y * 5.0);
@@ -2213,6 +2281,8 @@
         light = light * .83 + mix(.07, .19, uDay);
         if(vType > 76.5 && vType < 79.5) light += .17;
       }
+      if(vType > 83.5 && vType < 90.5) light -= .105;
+      if(abs(vType - 91.) < .5) light = .78 + .19 * uDay;
       color *= light * vShade;
       if(uFog > 0.5){
         float dist = length(vWorld - uCam);
@@ -2318,18 +2388,18 @@
     if (y < 0 || y >= WORLD_HEIGHT || !inWorldXZ(x, z)) return 0;
     return world[blockIndex(x, y, z)];
   }
-  function genSetBlock(x, y, z, type, plant = false) {
+  function genSetBlock(x, y, z, type, customMesh = false) {
     if (y < 0 || y >= WORLD_HEIGHT || !inWorldXZ(x, z)) return;
     const index = blockIndex(x, y, z);
     if (edits.has(index)) return;
     world[index] = type;
-    plantCells[index] = plant ? 1 : 0;
+    customMeshCells[index] = customMesh ? 1 : 0;
   }
   function setBlock(x, y, z, type, persist = true) {
     if (y < 0 || y >= WORLD_HEIGHT || !inWorldXZ(x, z)) return;
     const index = blockIndex(x, y, z);
     world[index] = type;
-    plantCells[index] = 0;
+    customMeshCells[index] = 0;
     if (persist) edits.set(index, type);
   }
   function isSolidType(type) { return !!type && type !== BLOCK.WATER && type !== BLOCK.LEAF && type !== BLOCK.PINE_LEAF && type !== BLOCK.CLOUD; }
@@ -2475,7 +2545,7 @@
     return true;
   }
 
-// Only place treasure along dry paths the player can walk in both directions.
+  // Only place treasure along dry paths the player can walk in both directions.
   function buildCrates(zone) {
     const seen = new Uint8Array(floorHeights.length);
     const spots = [];
@@ -2489,7 +2559,7 @@
       const z = cell % pathWidth + WORLD_MIN - .5;
       const y = floorHeights[cell];
       const d = Math.hypot(x - zone.x, z - zone.z);
-      if (d > 45) continue;
+      if (d > H.lootRadius) continue;
       if (d >= 10 && !toxicBarrels.some(b => Math.hypot(b.x - x, b.z - z) < 4)) {
         spots.push({ x, y, z, d });
       }
@@ -2505,18 +2575,7 @@
       }
     }
 
-    const boxes = [];
-    for (const tier of H.loot(currentSeed)) {
-      const offset = Math.floor(H.roll(currentSeed + 137 * boxes.length) * spots.length);
-      for (let n = 0; n < spots.length; n++) {
-        const spot = spots[(offset + n) % spots.length];
-        if (boxes.some(b => Math.hypot(b.x - spot.x, b.z - spot.z) < 10)) continue;
-        boxes.push({ ...spot, tier, opened: 0, chimed: false });
-        break;
-      }
-    }
-    if (boxes.length) boxes.reduce((a, b) => a.d > b.d ? a : b).relic = true;
-    return boxes;
+    return H.placeLoot(currentSeed, spots);
   }
 
   const crateColors = [14, 23, 42, 46, 20];
@@ -2853,9 +2912,9 @@
     }
   }
 
-  function genSetChunkBlock(x, y, z, type, x0, z0) {
+  function genSetChunkBlock(x, y, z, type, x0, z0, customMesh = false) {
     if (x < x0 || x >= x0 + CHUNK_SIZE || z < z0 || z >= z0 + CHUNK_SIZE) return;
-    genSetBlock(x, y, z, type);
+    genSetBlock(x, y, z, type, customMesh);
   }
 
   function dustfieldRunwayBlock(x, z, plan = dustfieldPlan()) {
@@ -2869,11 +2928,12 @@
   }
 
   function stampDustfieldTower(plan, x0, z0) {
+    // Preserve the original tower collision and pathfinding volume.
     const baseY = plan.elevation + 1;
     for (let dx = -1; dx <= 1; dx++) {
       for (let dz = -1; dz <= 1; dz++) {
         for (let y = 0; y < 6; y++) {
-          genSetChunkBlock(plan.tower.x + dx, baseY + y, plan.tower.z + dz, BLOCK.METAL, x0, z0);
+          genSetChunkBlock(plan.tower.x + dx, baseY + y, plan.tower.z + dz, BLOCK.METAL, x0, z0, true);
         }
       }
     }
@@ -2883,12 +2943,12 @@
           const edge = Math.abs(dx) === 2 || Math.abs(dz) === 2;
           if (!edge) continue;
           const windowBand = y === 7 && (Math.abs(dx) + Math.abs(dz)) % 2 === 0;
-          genSetChunkBlock(plan.tower.x + dx, baseY + y, plan.tower.z + dz, windowBand ? BLOCK.LAMP : BLOCK.BRICK, x0, z0);
+          genSetChunkBlock(plan.tower.x + dx, baseY + y, plan.tower.z + dz, windowBand ? BLOCK.LAMP : BLOCK.BRICK, x0, z0, true);
         }
-        genSetChunkBlock(plan.tower.x + dx, baseY + 9, plan.tower.z + dz, BLOCK.METAL, x0, z0);
+        genSetChunkBlock(plan.tower.x + dx, baseY + 9, plan.tower.z + dz, BLOCK.METAL, x0, z0, true);
       }
     }
-    genSetChunkBlock(plan.tower.x, baseY + 10, plan.tower.z, BLOCK.RED_LIGHT, x0, z0);
+    genSetChunkBlock(plan.tower.x, baseY + 10, plan.tower.z, BLOCK.RED_LIGHT, x0, z0, true);
   }
 
   function stampDustfieldDebris(plan, x0, z0) {
@@ -3251,9 +3311,14 @@
     cap: 53, basalt: 54, frost: 55, cinder: 56
   };
 
-  function addGroundCover(arr, x, y, z, biome, shade) {
+  function addGroundCover(arr, x, y, z, biome, shade, stone) {
     const roll = seededHash(x * 6.83 + 4, z * 9.23 - 1);
-    if (roll > .29) return;
+    // Keep the lid and pickup cue visible, including on rocky ledges.
+    if (roll > .29 || crateTiles.has(pathIndex(x, z))) return;
+    if (stone && roll < .083) {
+      IslandTerrain.slab(arr, x, y, z, biome, seededHash(x - 4, z + 94), shade, pushBox);
+      return;
+    }
     const patch = noise2(x * .18, z * .18);
     if (roll > .045 + patch * .26) return;
     const species = seededHash(x + 17.8, z * 4.29);
@@ -3276,21 +3341,27 @@
       return;
     }
     const barren = biome === 'ashlands' || biome === 'rocky' || biome === 'tundra';
-    if (barren || species > .78) {
-      const stone = biome === 'ashlands' || biome === 'rocky' ? DETAIL.basalt : BLOCK.STONE;
-      pushBox(arr, cx - .16, y, cz - .11, .32, .16 * size, .25, stone + tint);
-      pushBox(arr, cx + .15, y, cz + .11, .16, .09 * size, .15, stone + tint);
-      if (biome === 'ashlands' && species < .32) {
-        pushBox(arr, cx - .09, y + .16 * size, cz - .04, .14, .05, .09, DETAIL.cinder);
-      } else if (biome === 'rocky' && species < .24) {
-        pushBox(arr, cx - .11, y + .16 * size, cz - .08, .23, .12, .17, BLOCK.STONE + tint);
-        pushBox(arr, cx - .06, y + .16 * size + .12, cz - .05, .12, .09, .11, stone + tint);
-      }
+    if (barren || species > .74 || ((biome === 'dunes' || biome === 'dustfield') && species < .3)) {
+      IslandTerrain.rubble(arr, cx, y, cz, biome, size, tint, seededHash(x + 72, z - 9), pushBox);
       return;
     }
     const swamp = biome === 'swamp';
     const dry = biome === 'dunes' || biome === 'dustfield';
     const blade = dry ? DETAIL.straw : swamp ? DETAIL.reed : DETAIL.meadow;
+    if (dry && species < .39) {
+      // Desert rosettes between the patches of straw.
+      pushBox(arr, cx - .08, y, cz - .08, .16, .37 * size, .16, 74 + tint);
+      pushBox(arr, cx - .27, y + .04, cz - .054, .54, .11, .11, 74 + tint);
+      pushBox(arr, cx - .058, y + .08, cz - .23, .12, .11, .46, 72 + tint);
+      return;
+    }
+    if (!dry && !swamp && species > .59) {
+      // Fallen leaves between grass patches.
+      for (let i = -1; i <= 1; i++) {
+        pushBox(arr, cx + i * .18, y, cz + i * i * .13, .14, .018, .09, (i ? 82 : 72) + tint);
+      }
+      return;
+    }
     const height = size * (swamp ? .58 : dry ? .24 : .34);
     for (let i = -1; i <= 1; i++) {
       const h = i === 0 ? height : height * (.61 + i * .15);
@@ -3298,6 +3369,10 @@
     }
     if (swamp) {
       pushBox(arr, cx - .02, y + height, cz - .02, .105, .18, .12, BLOCK.WOOD + tint);
+      if (species < .3) {
+        pushBox(arr, cx - .23, y, cz - .14, .46, .036, .29, 72 + tint);
+        pushBox(arr, cx - .14, y, cz - .2, .26, .04, .4, 69 + tint);
+      }
     } else if (!dry && species < .4) {
       pushBox(arr, cx - .07, y + height, cz - .06, .2, .1, .2, DETAIL.flower + tint);
     }
@@ -3323,29 +3398,34 @@
   function buildChunkMesh(cx, cz) {
     const opaque = [], water = [], detail = [];
     const biome = currentBiome();
+    const rock = IslandTerrain.stone[biome] || BLOCK.STONE;
     const x0 = cx * CHUNK_SIZE, z0 = cz * CHUNK_SIZE;
     for (let x = x0; x < x0 + CHUNK_SIZE; x++) {
       for (let z = z0; z < z0 + CHUNK_SIZE; z++) {
         for (let y = 0; y <= MAX_Y + 26; y++) {
           const type = getBlock(x, y, z);
           // The seats and baggage use solid cells but have open, custom meshes.
-          if (!type || type === createDustfieldTerminal.FURNITURE || plantCells[blockIndex(x, y, z)]) continue;
+          if (!type || type === createDustfieldTerminal.FURNITURE || customMeshCells[blockIndex(x, y, z)]) continue;
           const arr = usesTransparentMesh(type) ? water : opaque;
+          const material = type === BLOCK.STONE ? rock : type;
           for (const f of faces) {
             const nt = getBlock(x + f.n[0], y + f.n[1], z + f.n[2]);
             // Draw the supporting face under roots even when the model tapers.
             if (neighborHidesFace(type, nt) &&
-                !plantCells[blockIndex(x + f.n[0], y + f.n[1], z + f.n[2])]) continue;
+                !customMeshCells[blockIndex(x + f.n[0], y + f.n[1], z + f.n[2])]) continue;
             if (f.n[1] === 1 && !nt && isAutoStepSurface(type)) {
               // Pack occlusion into the fractional part of the material ID.
               const shade = groundShade(x, y, z);
-              pushFace(arr, x, y, z, f, type + shade);
+              pushFace(arr, x, y, z, f, material + shade);
               if (type !== BLOCK.ICE && type !== BLOCK.ASPHALT && type !== BLOCK.RUNWAY_MARK &&
                   (biome !== 'dustfield' || !dustfieldProtectedAt(x, z, 1))) {
-                addGroundCover(detail, x, y + 1, z, biome, shade);
+                addGroundCover(detail, x, y + 1, z, biome, shade, type === BLOCK.STONE);
               }
             } else {
-              pushFace(arr, x, y, z, f, type);
+              pushFace(arr, x, y, z, f, material);
+              if (!nt && type === BLOCK.STONE && f.n[1] === 0) {
+                IslandTerrain.ledge(detail, x, y, z, f.n, biome, seededHash, pushBox);
+              }
             }
           }
         }
@@ -3353,6 +3433,7 @@
     }
     const ck = chunkKey(cx, cz);
     for (const plant of plantsByChunk.get(ck) || []) {
+      if (biome === 'rocky' && crateTiles.has(pathIndex(plant.x, plant.z))) continue;
       buildIslandPlant(plant, biome, seededHash, opaque, detail, pushBox);
     }
     // Batch the entire terminal trim once, even where its shell crosses chunks.
@@ -3360,6 +3441,9 @@
       const plan = dustfieldPlan();
       if (chunkCoord(plan.hangar.x) === cx && chunkCoord(plan.hangar.z) === cz) {
         plan.terminal.build(opaque, detail, pushBox);
+      }
+      if (chunkCoord(plan.tower.x) === cx && chunkCoord(plan.tower.z) === cz) {
+        IslandTerrain.buildTower(plan, opaque, detail, pushBox);
       }
     }
     disposeChunkMesh(ck);
@@ -5634,7 +5718,7 @@ function currentWaterIsDangerous() {
     attempt = activeQuickGoal ? H.start(activeQuickBiome, activeQuickGoal, dailyDay) : null;
     mission.islandIndex = 0;
     world.fill(0);
-    plantCells.fill(0);
+    customMeshCells.fill(0);
     plantsByChunk.clear();
     edits = new Map();
     loadedChunks = new Set();
@@ -5738,6 +5822,8 @@ function currentWaterIsDangerous() {
     player.vel = [0, 0, 0];
     toxicBarrels = buildToxicBarrels();
     crates = attempt ? buildCrates(zone) : [];
+    crateTiles.clear();
+    for (const crate of crates) crateTiles.add(pathIndex(crate.x, crate.z));
     rebuildMeshes();
     mission.phase = PHASE_ZOMBIE_THREAT;
     mission.objectiveAcknowledged = true;
