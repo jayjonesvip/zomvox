@@ -317,7 +317,7 @@
     'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight',
     'Space', 'ShiftLeft', 'ShiftRight'
   ]);
-  const BUILD_VERSION = configString(CONFIG, 'buildVersion', '2026.12.14.11');
+  const BUILD_VERSION = configString(CONFIG, 'buildVersion', '2026.12.14.12');
   const COMMS_DROP_IN = configString(COMMS_CONFIG, 'dropIn', 'Clear {zombieTotal} infected on {islandName}, then return to the drop zone.');
   const COMMS_EXFIL = configString(COMMS_CONFIG, 'extraction', 'Follow the beacon. Hold the drop zone for {extractionSeconds} seconds.');
   const COMMS_HUNT_COMPLETE = configString(COMMS_CONFIG, 'huntComplete', 'Extraction confirmed. Ready for the next island?');
@@ -1984,7 +1984,62 @@
       // Inset lid and concentric rolled lip.
       return mix(enamel*.71,ink,.78*step(.393,r));
     }
+    float rvNoise(vec2 p){
+      vec3 q = fract(vec3(p.xyx)*vec3(.1031,.103,.0973));
+      q+=dot(q,q.yzx+33.33);
+      return fract((q.x+q.y)*q.z);
+    }
+    vec3 rvFinish(float t, vec3 n, vec2 uv){
+      vec2 st = vec2(abs(n.z)>.5 ? vWorld.x : vWorld.z, vWorld.y);
+      if(abs(n.y)>.5) st=vWorld.xz;
+      vec2 cell=floor(st*22.);
+      float grit=rvNoise(cell);
+      float patchNoise=rvNoise(floor(cell*.19));
+      float line=rvNoise(vec2(cell.x,1.));
+      float streak=rvNoise(floor(cell*vec2(.5,.068)));
+      float edge=min(uv.y,1.-uv.y);
+      vec3 iron=mix(vec3(.27,.095,.041),vec3(.68,.281,.087),grit*.77);
+      vec3 cream=vec3(.884,.805,.652);
+      vec3 teal=vec3(.106,.405,.378);
+      if(t < 114.5){
+        vec3 coat=t<110.5 ? cream : t<111.5 ? teal : t<112.5 ? vec3(.85,.34,.14) : t<113.5 ? vec3(.28,.16,.094) : vec3(.52,.49,.403);
+        float rot=grit*.25 + patchNoise*.31 + streak*.42 + line*.13;
+        rot+=.26*(1.-smoothstep(.0,.126,edge))+.08*step(.42,abs(uv.x-.5));
+        if(t>112.5) rot+=.085;
+        float runoff=.3*step(.66,rot) + .18*step(.85,line);
+        coat=mix(coat,iron,runoff);
+        coat=mix(coat,iron,smoothstep(.791,.86,rot));
+        if(abs(n.y)<.5 && t<112.5){
+          float ridge=fract(st.y*6.);
+          coat*=.90+.1*ridge-.18*step(.895,ridge)+.11*step(ridge,.092);
+        }
+        return coat;
+      }
+      if(t<115.5) return mix(vec3(.155,.074,.047),iron,.75*patchNoise+.22*grit);
+      if(t<116.5) return vec3(.061,.057,.055);
+      if(t<117.5) return vec3(.148,.152,.143);
+      if(t<118.5){
+         float sh=fract(uv.x+.34*uv.y);
+         vec3 glass=mix(vec3(.048,.13,.145),vec3(.19,.38,.42),uv.y);
+         glass+=vec3(.116,.135,.111)*(step(.6,sh)-step(.73,sh)+.52*step(.80,sh));
+         glass+=vec3(.33,.27,.171)*step(.78,uv.x)*.41;
+         return glass*(.75+.23*step(.11,fract(uv.y*8.)));
+      }
+      if(t<119.5) return vec3(.51,.305,.151)*(.77+.47*rvNoise(floor(vec2(uv.x*6.,uv.y*23.))));
+      if(t<120.5) return vec3(.72,.107,.034);
+      if(t<121.5) return vec3(1.,.91,.667);
+      if(t<122.5) return vec3(.54,.478,.35);
+      return vec3(.85,.54,.17);
+    }
+    vec3 pickupAccent(float t){
+      if(t < 124.5) return vec3(.73,1.,.41);
+      if(t < 125.5) return vec3(1.,.69,.095);
+      if(t < 126.5) return vec3(.23,.89,1.);
+      return vec3(1.,.12,.12);
+    }
     vec3 baseColor(float t, vec3 n){
+      if(t > 123.5) return pickupAccent(t);
+      if(t > 109.5) return rvFinish(t,n,vUv);
       if(t > 105.5) return drumFinish(t,n,vUv);
       if(t < 1.5){ if(n.y > 0.55) return vec3(0.23, 0.60, 0.24); return vec3(0.40, 0.28, 0.16); }
       if(t < 2.5) return vec3(0.46, 0.29, 0.16);
@@ -2254,7 +2309,7 @@
         color *= .96 + .2*vUv.y - .17*step(.86,spot) + .08*step(8.,cell.y);
         color += vec3(.035,.055,.012) * step(.8,vUv.y);
       }
-      float edge = gridLine(vUv);
+      float edge = vType > 109.5 ? 1. : gridLine(vUv);
       color *= mix(0.58, 1.0, edge);
       float sun = max(dot(n, normalize(uLightDir)), 0.0);
       float skyBounce = max(n.y, 0.0) * mix(0.05, 0.18, uDay);
@@ -2291,6 +2346,12 @@
       color += vec3(.082,.034,.011) * dusk * max(n.y,0.);
       if(vType > 95.5 && vType < 102.5) color *= .81 + .23*vUv.y;
       if(abs(vType - 104.) < .5) color = vec3(1.,.77,.38);
+      if(vType > 123.5){
+        color = pickupAccent(vType) * (.98 + .08*sin(uTime*3.2));
+      } else if(vType > 109.5){
+        color *= .91;
+        if(abs(vType-118.) < .5) color += vec3(.04,.08,.09);
+      }
       if(uFog > 0.5){
         float dist = length(vWorld - uCam);
         float fog = smoothstep(14.0, 108.0, dist);
@@ -2459,6 +2520,8 @@
       hangar: dustfieldPoint(cx, cz, dirX, dirZ, sideX, sideZ, hangarAlong, side * (halfWidth + 10))
     };
     dustfieldPlanCache.terminal = createDustfieldTerminal(dustfieldPlanCache);
+    dustfieldPlanCache.trailer = createDustfieldTrailer(dustfieldPlanCache,
+      WORLD_MIN, WORLD_MAX, seededHash, dustfieldGround);
     dustfieldPlanSeed = currentSeed;
     return dustfieldPlanCache;
   }
@@ -2489,19 +2552,28 @@
     return Math.abs(x - center.x) <= rx + margin && Math.abs(z - center.z) <= rz + margin;
   }
 
-  function dustfieldProtectedAt(x, z, margin = 0, plan = dustfieldPlan()) {
+  function airfieldAt(x, z, margin, plan) {
     return dustfieldRunwayAt(x, z, margin, plan) ||
       dustfieldRectAt(x, z, plan.tower, 4, 4, margin) ||
       plan.terminal.contains(x, z, margin);
   }
 
+  function dustfieldProtectedAt(x, z, margin = 0, plan = dustfieldPlan()) {
+    return airfieldAt(x, z, margin, plan) || !!plan.trailer?.contains(x, z, margin);
+  }
+
+  function dustfieldGround(x, z, plan) {
+    const drift = Math.floor((noise2(x * .055 + 330, z * .055 - 210) - .5) * 3);
+    const broad = Math.floor((noise2(x * .018 - 80, z * .018 + 460) - .5) * 2);
+    return Math.max(WATER_LEVEL + 3, Math.min(MAX_Y - 10, plan.elevation + drift + broad));
+  }
+
   function terrainHeight(x, z) {
     if (currentBiome() === 'dustfield') {
       const plan = dustfieldPlan();
-      if (dustfieldProtectedAt(x, z, 2, plan)) return plan.elevation;
-      const drift = Math.floor((noise2(x * .055 + 330, z * .055 - 210) - .5) * 3);
-      const broad = Math.floor((noise2(x * .018 - 80, z * .018 + 460) - .5) * 2);
-      return Math.max(WATER_LEVEL + 3, Math.min(MAX_Y - 10, plan.elevation + drift + broad));
+      if (plan.trailer?.contains(x, z, 1)) return plan.trailer.elevation;
+      if (airfieldAt(x, z, 2, plan)) return plan.elevation;
+      return dustfieldGround(x, z, plan);
     }
     const broad = fbm(x * 0.45 + 500, z * 0.45 - 200);
     const detail = fbm(x, z);
@@ -2515,6 +2587,10 @@
     return Math.max(3, Math.min(MAX_Y - 8, h));
   }
 
+  function onTrailer(x, z) {
+    return currentBiome() === 'dustfield' && dustfieldPlan().trailer?.contains(x, z);
+  }
+
   function pickupAirY(x, z) {
     x = Math.max(WORLD_MIN, Math.min(WORLD_MAX, Math.floor(x)));
     z = Math.max(WORLD_MIN, Math.min(WORLD_MAX, Math.floor(z)));
@@ -2525,8 +2601,14 @@
 
   function spawnPickupAt(x, _y, z, kind = 'ammo') {
     if (kind === 'health') return false;
-    const px = Math.max(WORLD_MIN, Math.min(WORLD_MAX, Math.floor(x)));
-    const pz = Math.max(WORLD_MIN, Math.min(WORLD_MAX, Math.floor(z)));
+    let px = Math.max(WORLD_MIN, Math.min(WORLD_MAX, Math.floor(x)));
+    let pz = Math.max(WORLD_MIN, Math.min(WORLD_MAX, Math.floor(z)));
+    if (onTrailer(px, pz)) {
+      const spot = findPickupSpotNear(px, pz);
+      if (!spot) return false;
+      px = spot.px;
+      pz = spot.pz;
+    }
     const py = pickupAirY(px, pz);
     if (py <= WATER_LEVEL + 1) return false;
     const perkId = kind === 'perk' ? nextPerkId(px, pz) : null;
@@ -2700,7 +2782,7 @@
   function pickupSpotAt(px, pz) {
     px = Math.max(WORLD_MIN, Math.min(WORLD_MAX, Math.floor(px)));
     pz = Math.max(WORLD_MIN, Math.min(WORLD_MAX, Math.floor(pz)));
-    if (!inWorldXZ(px, pz)) return null;
+    if (!inWorldXZ(px, pz) || onTrailer(px,pz)) return null;
     generateChunk(chunkCoord(px), chunkCoord(pz));
     const py = pickupAirY(px, pz);
     if (py <= WATER_LEVEL + 1) return null;
@@ -2987,6 +3069,9 @@
     stampDustfieldTower(plan, x0, z0);
     if (plan.terminal.contains(x0 + CHUNK_SIZE / 2, z0 + CHUNK_SIZE / 2, CHUNK_SIZE / 2)) {
       plan.terminal.stamp((x, y, z, type) => genSetChunkBlock(x, y, z, type, x0, z0));
+    }
+    if (plan.trailer?.contains(x0 + CHUNK_SIZE/2, z0 + CHUNK_SIZE/2, CHUNK_SIZE/2)) {
+      plan.trailer.stamp((x,y,z) => genSetChunkBlock(x,y,z,BLOCK.METAL,x0,z0,true));
     }
     stampDustfieldDebris(plan, x0, z0);
   }
@@ -3381,7 +3466,9 @@
                 !customMeshCells[blockIndex(x + f.n[0], y + f.n[1], z + f.n[2])]) continue;
             // The continuous surface replaces only top faces at the waterline.
             if (y === WATER_LEVEL && f.n[1] === 1 && (type === BLOCK.WATER || type === BLOCK.ICE)) continue;
-            if (f.n[1] === 1 && !nt && isAutoStepSurface(type)) {
+            if (f.n[1] === 1 && nt === BLOCK.METAL && onTrailer(x,z)) {
+              pushFace(arr, x, y, z, f, material + .48);
+            } else if (f.n[1] === 1 && !nt && isAutoStepSurface(type)) {
               // Pack occlusion into the fractional part of the material ID.
               const shade = groundShade(x, y, z);
               pushFace(arr, x, y, z, f, material + shade);
@@ -3409,6 +3496,9 @@
       const plan = dustfieldPlan();
       if (chunkCoord(plan.hangar.x) === cx && chunkCoord(plan.hangar.z) === cz) {
         plan.terminal.build(opaque, detail, pushBox);
+      }
+      if (plan.trailer && chunkCoord(plan.trailer.x) === cx && chunkCoord(plan.trailer.z) === cz) {
+        plan.trailer.build(opaque, pushBox, pushBoxJointY);
       }
       if (chunkCoord(plan.tower.x) === cx && chunkCoord(plan.tower.z) === cz) {
         IslandTerrain.buildTower(plan, opaque, detail, pushBox);
@@ -3705,10 +3795,12 @@
 
   function mapEnemyTerrain() {
     pathGoal = -1;
+    const trailer = currentBiome() === 'dustfield' && dustfieldPlan().trailer;
     for (let x = WORLD_MIN; x <= WORLD_MAX; x++) {
       for (let z = WORLD_MIN; z <= WORLD_MAX; z++) {
         const y = topSolidY(x, z) + 1;
-        floorHeights[pathIndex(x, z)] = getBlock(x, y, z) === BLOCK.WATER ? 0 : y;
+        floorHeights[pathIndex(x, z)] = (trailer && trailer.contains(x,z)) ||
+          getBlock(x, y, z) === BLOCK.WATER ? 0 : y;
       }
     }
   }
@@ -5338,60 +5430,7 @@
     chunkMeshes.forEach(entry => drawMesh(entry[kind]));
   }
 
-  function pushHealthPickup(arr, p, y) {
-    const x = p.x, z = p.z, red = 17;
-    pushBox(arr, x - .34, y, z - .34, .68, .38, .68, 37);
-    pushBox(arr, x - .30, y + .38, z - .30, .60, .12, .60, 38);
-    pushBox(arr, x - .36, y + .16, z - .06, .72, .10, .12, 14);
-    pushBox(arr, x - .06, y + .16, z - .36, .12, .10, .72, 14);
-    pushBox(arr, x - .26, y + .08, z - .355, .18, .12, .03, red);
-    pushBox(arr, x + .08, y + .21, z - .356, .18, .11, .03, red);
-    pushBox(arr, x - .355, y + .20, z + .06, .03, .10, .22, red);
-    pushBox(arr, x + .325, y + .06, z - .28, .03, .12, .24, red);
-    pushBox(arr, x - .18, y + .50, z - .05, .36, .08, .10, red);
-    pushBox(arr, x - .05, y + .50, z - .18, .10, .08, .36, red);
-  }
-
-  function pushAmmoPickup(arr, p, y) {
-    const x = p.x, z = p.z;
-    pushBox(arr, x - .34, y, z - .34, .68, .38, .68, 37);
-    pushBox(arr, x - .30, y + .38, z - .30, .60, .12, .60, 38);
-    pushBox(arr, x - .36, y + .16, z - .06, .72, .10, .12, 14);
-    pushBox(arr, x - .06, y + .16, z - .36, .12, .10, .72, 14);
-    pushBox(arr, x - .27, y + .08, z - .355, .20, .12, .03, 38);
-    pushBox(arr, x + .08, y + .21, z - .356, .18, .11, .03, 6);
-    pushBox(arr, x - .355, y + .20, z + .06, .03, .10, .22, 38);
-    pushBox(arr, x + .325, y + .06, z - .28, .03, .12, .24, 6);
-    pushBox(arr, x - .18, y + .50, z - .04, .36, .08, .08, 14);
-  }
-
-  function pushC4Pickup(arr, p, y) {
-    const x = p.x, z = p.z;
-    pushBox(arr, x - .34, y, z - .34, .68, .38, .68, 37);
-    pushBox(arr, x - .30, y + .38, z - .30, .60, .12, .60, 38);
-    pushBox(arr, x - .36, y + .16, z - .06, .72, .10, .12, 14);
-    pushBox(arr, x - .06, y + .16, z - .36, .12, .10, .72, 14);
-    pushBox(arr, x - .27, y + .08, z - .355, .20, .12, .03, 13);
-    pushBox(arr, x + .08, y + .21, z - .356, .18, .11, .03, 13);
-    pushBox(arr, x - .355, y + .20, z + .06, .03, .10, .22, 13);
-    pushBox(arr, x + .325, y + .06, z - .28, .03, .12, .24, 13);
-    pushBox(arr, x - .24, y + .50, z - .05, .48, .08, .10, 13);
-    pushBox(arr, x - .05, y + .50, z - .24, .10, .08, .48, 13);
-  }
-
-  function pushPerkPickup(arr, p, y) {
-    const x = p.x, z = p.z;
-    pushBox(arr, x - .34, y, z - .34, .68, .38, .68, 37);
-    pushBox(arr, x - .30, y + .38, z - .30, .60, .12, .60, 38);
-    pushBox(arr, x - .36, y + .16, z - .06, .72, .10, .12, 14);
-    pushBox(arr, x - .06, y + .16, z - .36, .12, .10, .72, 14);
-    pushBox(arr, x - .27, y + .08, z - .355, .20, .12, .03, 42);
-    pushBox(arr, x + .08, y + .21, z - .356, .18, .11, .03, 42);
-    pushBox(arr, x - .355, y + .20, z + .06, .03, .10, .22, 42);
-    pushBox(arr, x + .325, y + .06, z - .28, .03, .12, .24, 42);
-    pushBox(arr, x - .20, y + .50, z - .20, .40, .07, .40, 42);
-    pushBox(arr, x - .11, y + .57, z - .11, .22, .06, .22, 14);
-  }
+  const appendPickup = createPickupModels(pushBox);
 
   function pushC4Charge(arr, p, y) {
     const x = p.x, z = p.z;
@@ -5518,15 +5557,7 @@
     }
     for (const p of pickups) {
       const y = p.y + Math.sin(p.bob) * .16;
-      if (p.kind === 'health') {
-        pushHealthPickup(arr, p, y);
-      } else if (p.kind === 'c4') {
-        pushC4Pickup(arr, p, y);
-      } else if (p.kind === 'perk') {
-        pushPerkPickup(arr, p, y);
-      } else {
-        pushAmmoPickup(arr, p, y);
-      }
+      appendPickup(arr, p, y, eye);
     }
     if (mission.phase === PHASE_EXFIL) {
       const { x, y, z } = mission.landingZone;

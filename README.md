@@ -16,6 +16,10 @@ The sky uses a single procedural cloud texture and each island's own palette. We
 
 The infected renderer uses the existing movement and attack poses. Small details drop out with distance. The lobby and splash use portrait and landscape captures of Forest Island with the HUD hidden.
 
+## Dustfield and supply cases
+
+A rusted fifth wheel sits deep in the desert, far from the runway. Its boarded door stays shut. Supply cases on all islands have lit markings on all four sides. Look for green AMMO lettering, amber C4 lettering and a cyan lightning bolt for perks.
+
 ## Play
 
 Open `index.html` in a modern browser with WebGL enabled.
@@ -188,7 +192,7 @@ Common tuning options live in `config.js` under `window.ZOMVOX_CONFIG`. Edit tha
 
 ```js
 window.ZOMVOX_CONFIG = {
-  buildVersion: '2026.12.14.11',
+  buildVersion: '2026.12.14.12',
   initialSeed: 729641,
 
   environment: {
