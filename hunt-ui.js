@@ -9,10 +9,23 @@ function createHuntUI({ record, label, clock, url, legacy, sound }) {
   let noticeUntil = 0;
 
   const factor = length => H.multiplier(length).toFixed(2).replace(/0$/, '').replace(/\.0$/, '') + '×';
-  const rankLabel = rank => 'Lv ' + rank.level + ' · ' + rank.name;
+  const rankLabel = rank => 'Level ' + rank.level + ' · ' + rank.name;
+
+  function nextLevel(xp, rank) {
+    const next = H.rank(xp + rank.remaining);
+    const label = next.name === rank.name ? 'level ' + next.level : next.name;
+    return rank.remaining.toLocaleString() + ' XP to ' + label;
+  }
 
   function menu() {
-    if (performance.now() >= noticeUntil) $('menuRank').textContent = rankLabel(H.rank(record.xp));
+    const rank = H.rank(record.xp);
+    $('recordsButton').dataset.rank = rank.name;
+    $('menuRank').textContent = rankLabel(rank);
+    $('menuXP').textContent = record.xp.toLocaleString() + ' total XP';
+    $('menuRankFill').style.width = (rank.progress * 100) + '%';
+    if (performance.now() >= noticeUntil) {
+      $('menuNext').textContent = nextLevel(record.xp, rank);
+    }
     const now = Date.now();
     const day = H.dayAt(now);
     const island = H.daily(day);
@@ -43,9 +56,9 @@ function createHuntUI({ record, label, clock, url, legacy, sound }) {
     const r = record;
     const rank = H.rank(r.xp);
     $('rankName').textContent = rankLabel(rank);
-    $('rankXP').textContent = r.xp.toLocaleString() + ' XP';
+    $('rankXP').textContent = r.xp.toLocaleString() + ' total XP';
     $('rankMeter').value = rank.progress;
-    $('rankDetail').textContent = rank.remaining + ' XP to level ' + (rank.level + 1) +
+    $('rankDetail').textContent = nextLevel(r.xp, rank) +
       ' · Best extraction chain ' + r.bestChain;
     const pct = (n, total) => total ? Math.round(100 * n / total) + '%' : '—';
     const grade = score => score ? H.gradeOf(score) : '—';
@@ -168,7 +181,7 @@ function createHuntUI({ record, label, clock, url, legacy, sound }) {
     menu, result,
     bankNotice(message) {
       noticeUntil = performance.now() + 3000;
-      $('menuRank').textContent = message;
+      $('menuNext').textContent = message;
     },
     setSaved(ok) { saved = ok; },
     clear() {

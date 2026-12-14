@@ -317,7 +317,7 @@
     'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight',
     'Space', 'ShiftLeft', 'ShiftRight'
   ]);
-  const BUILD_VERSION = configString(CONFIG, 'buildVersion', '2026.12.14.10');
+  const BUILD_VERSION = configString(CONFIG, 'buildVersion', '2026.12.14.11');
   const COMMS_DROP_IN = configString(COMMS_CONFIG, 'dropIn', 'Clear {zombieTotal} infected on {islandName}, then return to the drop zone.');
   const COMMS_EXFIL = configString(COMMS_CONFIG, 'extraction', 'Follow the beacon. Hold the drop zone for {extractionSeconds} seconds.');
   const COMMS_HUNT_COMPLETE = configString(COMMS_CONFIG, 'huntComplete', 'Extraction confirmed. Ready for the next island?');
@@ -1945,7 +1945,47 @@
       float b = min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y));
       return smoothstep(0.0, 0.035, b);
     }
+// UVs on each broad panel run left to right and bottom to top. Paint the
+    // warning directly on the steel so it cannot flicker against the surface.
+    vec3 drumFinish(float t, vec3 n, vec2 uv) {
+      vec3 ink = vec3(.032,.038,.033);
+      vec3 enamel = vec3(1.,.65,.045);
+      vec2 p = uv - .5;
+      float r = length(p);
+      if (t < 106.5) {
+        // Three 60-degree blades with a clear gap around the central disc.
+        float slope = abs(p.x)*1.732;
+        float blade = max(min(p.y,slope-p.y),-p.y-slope);
+        float trefoil = smoothstep(-.005,.005,blade) * smoothstep(.10,.11,r)
+                        * (1.-smoothstep(.347,.357,r)) + 1.-smoothstep(.066,.076,r);
+        float border = smoothstep(.401,.41,r) * (1.-smoothstep(.428,.437,r));
+        vec3 sign = mix(vec3(1.,.835,.058),ink,max(trefoil,border));
+        return mix(sign,enamel,smoothstep(.44,.47,r));
+      }
+      if (t < 107.5) {
+        vec2 flake = floor(uv * vec2(28.,47.));
+        float wear = hash(flake);
+        float edge = max(abs(p.x),abs(p.y));
+        enamel *= .81 + .19*uv.y;
+        if (edge > .42 && wear > .77) enamel *= vec3(.65,.51,.47);
+        if (uv.y > .024 && uv.y < .115) {
+          float stripe = step(.5,fract(uv.x*3. - uv.y*5.));
+          enamel = mix(ink,vec3(1.,.77,.08),stripe);
+        }
+        return enamel;
+      }
+      if (t < 108.5) {
+        vec3 steel = vec3(.27,.32,.36);
+        if (abs(n.y) > .5) return steel * (1.+.49*n.y);
+        float lip = step(.73,uv.y) + .5*step(.89,uv.y);
+        float seam = step(uv.y,.24);
+        return steel * (.82 + lip - .49*seam);
+      }
+      // Inset lid and concentric rolled lip.
+      return mix(enamel*.71,ink,.78*step(.393,r));
+    }
     vec3 baseColor(float t, vec3 n){
+      if(t > 105.5) return drumFinish(t,n,vUv);
       if(t < 1.5){ if(n.y > 0.55) return vec3(0.23, 0.60, 0.24); return vec3(0.40, 0.28, 0.16); }
       if(t < 2.5) return vec3(0.46, 0.29, 0.16);
       if(t < 3.5) return vec3(0.50, 0.53, 0.56);
@@ -2241,6 +2281,7 @@
         if(vType > 76.5 && vType < 79.5) light += .17;
       }
       if(vType > 83.5 && vType < 90.5) light -= .105;
+      if(vType > 105.5 && vType < 107.5) light = .55 + .55 * light;
       if(abs(vType - 91.) < .5) light = .78 + .19 * uDay;
       // Cool skylight on shaded faces and warm directional light at low sun.
       vec3 shade = mix(vec3(.77,.88,1.16), vec3(.89,.96,1.07), uDay);
@@ -5366,25 +5407,58 @@
     pushBox(arr, x - .10, y + .14, z - .10, .20, .035, .20, 24);
   }
 
+// One reusable drum template. Wide sides carry the trefoil, with clipped
+  // corners and steel hoops giving the barrel a rounded voxel silhouette.
+  function buildDrumMesh() {
+    const mesh = [];
+    const sign = 106, paint = 107, steel = 108, lid = 109;
+    const rim = [[-.23,-.35],[.23,-.35],[.35,-.23],[.35,.23],
+                 [.23,.35],[-.23,.35],[-.35,.23],[-.35,-.23]];
+    const profile = [
+      // Scale, height, material of the strip ending here.
+      [1.05,0], [1.05,.069,steel], [1,.069,steel],
+      [1,.245,paint], [1.08,.245,steel], [1.08,.319,steel], [1,.319,steel],
+      [1,.801,paint], [1.08,.801,steel], [1.08,.875,steel], [1,.875,steel],
+      [1,1.002,paint], [1.05,1.002,steel], [1.05,1.068,steel],
+      [.94,1.068,steel], [.94,1.032,steel]
+    ];
+    for (let i = 0; i < rim.length; i++) {
+      const a = rim[i], b = rim[(i+1)%rim.length];
+      const dx = b[0]-a[0], dz = b[1]-a[1], length = Math.hypot(dx,dz);
+      for (let k = 1; k < profile.length; k++) {
+        const [start,lo] = profile[k-1], [end,hi,material] = profile[k];
+        const flat = lo === hi;
+        const label = material === paint && i%2 === 0 && hi-lo > .4;
+        for (const idx of tri) {
+          const [u,v] = uvs[idx], point = u ? b : a, scale = v ? end : start;
+          mesh.push(point[0]*scale, v ? hi : lo, point[1]*scale,
+            flat ? 0 : dz/length, flat ? Math.sign(start-end) : 0, flat ? 0 : -dx/length,
+            u, material === paint && !label ? (v ? hi : lo) : v, label ? sign : material);
+        }
+      }
+      for (const [x,z] of [[0,0],b,a]) {
+        mesh.push(x*.94,1.032,z*.94,0,1,0,.5+x/.7,.5+z/.7,lid);
+      }
+      for (const [x,z] of [[0,0],a,b]) {
+        mesh.push(x*1.05,0,z*1.05,0,-1,0,.5+x/.7,.5+z/.7,steel);
+      }
+    }
+    // Keep the luminous opening aligned with the existing vent particles.
+    pushBox(mesh,-.119,1.03,-.119,.238,.061,.238,99);
+    pushBox(mesh,-.098,1.09,-.098,.196,.029,.196,98);
+    pushBox(mesh,-.078,1.118,-.078,.156,.012,.156,23);
+    pushBox(mesh,.136,1.03,.112,.107,.04,.107,98);
+    pushBox(mesh,.16,1.069,.136,.059,.01,.059,99);
+    return new Float32Array(mesh);
+  }
+  const drumMesh = buildDrumMesh();
+
   function pushToxicBarrel(arr, barrel) {
-    const x = barrel.x, y = barrel.y, z = barrel.z;
-    const bob = Math.sin(performance.now() * .0015 + barrel.phase) * .015;
-    const by = y + bob;
-    pushBox(arr, x - .34, by, z - .34, .68, .24, .68, 13);
-    pushBox(arr, x - .38, by + .24, z - .38, .76, .12, .76, 14);
-    pushBox(arr, x - .34, by + .36, z - .34, .68, .34, .68, 13);
-    pushBox(arr, x - .38, by + .70, z - .38, .76, .12, .76, 14);
-    pushBox(arr, x - .30, by + .82, z - .30, .60, .24, .60, 13);
-    pushBox(arr, x - .12, by + 1.06, z - .12, .24, .08, .24, 23);
-    // Red warning marks on each face read as simple voxel hazard symbols.
-    pushBox(arr, x - .08, by + .48, z - .385, .16, .08, .035, 12);
-    pushBox(arr, x - .04, by + .40, z - .386, .08, .24, .035, 12);
-    pushBox(arr, x - .08, by + .48, z + .350, .16, .08, .035, 12);
-    pushBox(arr, x - .04, by + .40, z + .351, .08, .24, .035, 12);
-    pushBox(arr, x - .386, by + .48, z - .08, .035, .08, .16, 12);
-    pushBox(arr, x - .387, by + .40, z - .04, .035, .24, .08, 12);
-    pushBox(arr, x + .351, by + .48, z - .08, .035, .08, .16, 12);
-    pushBox(arr, x + .352, by + .40, z - .04, .035, .24, .08, 12);
+    const y = barrel.y + Math.sin(performance.now() * .0015 + barrel.phase) * .015;
+    for (let i = 0; i < drumMesh.length; i += 9) {
+      arr.push(barrel.x + drumMesh[i], y + drumMesh[i+1], barrel.z + drumMesh[i+2],
+        drumMesh[i+3], drumMesh[i+4], drumMesh[i+5], drumMesh[i+6], drumMesh[i+7], drumMesh[i+8]);
+    }
   }
 
   function buildDynamicMesh(time) {

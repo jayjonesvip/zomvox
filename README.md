@@ -188,7 +188,7 @@ Common tuning options live in `config.js` under `window.ZOMVOX_CONFIG`. Edit tha
 
 ```js
 window.ZOMVOX_CONFIG = {
-  buildVersion: '2026.12.14.10',
+  buildVersion: '2026.12.14.11',
   initialSeed: 729641,
 
   environment: {

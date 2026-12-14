@@ -52,9 +52,9 @@
 <link rel="preload" as="image" href="assets/island-wide.jpg" media="(orientation: landscape)" />
 <link rel="preload" as="image" href="assets/island-tall.jpg" media="(orientation: portrait)" />
 <link rel="preload" as="image" href="assets/title.svg" />
-<link rel="stylesheet" href="styles.css?v=2026.12.14.10" />
-<link rel="stylesheet" href="hud-theme.css?v=2026.12.14.10" />
-<link rel="stylesheet" href="hunts.css?v=2026.12.14.10" />
+<link rel="stylesheet" href="styles.css?v=2026.12.14.11" />
+<link rel="stylesheet" href="hud-theme.css?v=2026.12.14.11" />
+<link rel="stylesheet" href="hunts.css?v=2026.12.14.11" />
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
@@ -253,14 +253,24 @@
         <span>Daily Island<small id="dailyDetails"></small></span>
         <span id="dailyClock"></span>
       </button>
-      <div class="menuTools">
-        <button id="recordsButton" type="button"><span id="menuRank"></span>Survivor Record</button>
-        <button id="installApp" type="button" hidden>Install ZomVox</button>
-      </div>
+      <button id="recordsButton" type="button" aria-haspopup="dialog" aria-controls="records">
+        <svg class="rankCrest" aria-hidden="true" viewBox="0 0 48 54">
+          <path d="M3 9 24 2l21 7v25L24 51 3 34Z" fill="#103c37" stroke="currentColor" stroke-width="2.5"/>
+          <path d="M8 13 24 8l16 5v14l-16 9L8 27Z" fill="currentColor" fill-opacity=".24"/>
+          <path d="m24 10 3.6 7 8 1-6 5.6 1.6 8L24 28l-7.2 3.6 1.6-8-6-5.6 8-1Z" fill="#e1fff0"/>
+          <path d="m9 30 15 9 15-9v4L24 45 9 34Z" fill="currentColor"/>
+        </svg>
+        <span class="rankSummary">
+          <span class="rankRow"><strong id="menuRank"></strong><span class="recordLink">Survivor Record <span aria-hidden="true">›</span></span></span>
+          <span class="rankTrack" aria-hidden="true"><span id="menuRankFill"></span></span>
+          <span class="rankRow rankNumbers"><span id="menuXP"></span><span id="menuNext"></span></span>
+        </span>
+      </button>
     </div>
   </div>
+  <button id="installApp" type="button" hidden>Install ZomVox</button>
   <dialog id="records" aria-labelledby="recordTitle">
-    <header><div><small>Local career</small><h2 id="recordTitle">Survivor Record</h2></div>
+    <header><div><small>Career</small><h2 id="recordTitle">Survivor Record</h2></div>
       <button type="button" id="recordsClose" aria-label="Close record" autofocus>×</button>
     </header>
     <div id="recordPages">
@@ -329,7 +339,7 @@
   </div>
   <button id="updateReload" type="button">Reload</button>
 </div>
-<script src="config.js?v=2026.12.14.10"></script>
+<script src="config.js?v=2026.12.14.11"></script>
 <script src="sound.js"></script>
 <script src="audio/audio-config.js"></script>
 <script src="audio/dsp.js"></script>
@@ -340,16 +350,16 @@
 <script src="audio/ambience.js"></script>
 <script src="audio/index.js"></script>
 <script src="analytics.js"></script>
-<script src="blaster.js?v=2026.12.14.10"></script>
-<script src="hunts.js?v=2026.12.14.10"></script>
-<script src="hunt-ui.js?v=2026.12.14.10"></script>
-<script src="weather.js?v=2026.12.14.10"></script>
-<script src="terminal.js?v=2026.12.14.10"></script>
-<script src="vegetation.js?v=2026.12.14.10"></script>
-<script src="terrain.js?v=2026.12.14.10"></script>
-<script src="coast.js?v=2026.12.14.10"></script>
-<script src="sky.js?v=2026.12.14.10"></script>
-<script src="infected.js?v=2026.12.14.10"></script>
-<script src="script.js?v=2026.12.14.10"></script>
+<script src="blaster.js?v=2026.12.14.11"></script>
+<script src="hunts.js?v=2026.12.14.11"></script>
+<script src="hunt-ui.js?v=2026.12.14.11"></script>
+<script src="weather.js?v=2026.12.14.11"></script>
+<script src="terminal.js?v=2026.12.14.11"></script>
+<script src="vegetation.js?v=2026.12.14.11"></script>
+<script src="terrain.js?v=2026.12.14.11"></script>
+<script src="coast.js?v=2026.12.14.11"></script>
+<script src="sky.js?v=2026.12.14.11"></script>
+<script src="infected.js?v=2026.12.14.11"></script>
+<script src="script.js?v=2026.12.14.11"></script>
 </body>
 </html>

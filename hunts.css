@@ -1,6 +1,6 @@
 /* Additional menu actions */
 #mainMenuCard .startActions { max-width: 440px; gap: 10px; }
-#dailyHunt, .menuTools button, #recordsClose, .reportTools button {
+#dailyHunt, #recordsButton, #recordsClose, .reportTools button {
   appearance: none;
   cursor: pointer;
   color: #d7e9e2;
@@ -28,9 +28,9 @@
 #dailyHunt svg { flex-shrink: 0; }
 #dailyDetails { display: block; font-size: 12px; color: #d9e4de; margin-top: 3px; text-transform: none; letter-spacing: 0; }
 #dailyClock { margin-left: auto; color: #ebcb89; text-align: right; font: bold 11px/1.45 monospace; letter-spacing: 0; white-space: pre; }
-.menuTools, .reportTools { display: flex; justify-content: center; gap: 8px; }
-.menuTools button, .menuTools #installApp { padding: 7px 12px; font-size: 11px; }
-#dailyHunt:hover, .menuTools button:hover, .reportTools button:hover, #recordsClose:hover { border-color: white; }
+.reportTools { display: flex; justify-content: center; gap: 8px; }
+#installApp { padding: 7px 12px; font-size: 11px; }
+#dailyHunt:hover, #recordsButton:hover, .reportTools button:hover, #recordsClose:hover { border-color: white; }
 body.gold-reticle #reticle:not(.hit):not(.kill):not(.on-target) .tick { background: #ffcd43; box-shadow: 0 0 5px #ffd45590; }
 
 /* Career and extraction reports */
@@ -128,7 +128,7 @@ body:has(.hasReport) :is(#toast,#mobileControls,#popFeed) { visibility: hidden; 
   #dailyHunt:not([hidden]) { gap: 8px; padding: 8px 10px; font-size: 13px; }
   #dailyDetails { font-size: 11px; }
   #dailyClock { font-size: 10px; }
-  .menuTools button, .menuTools #installApp { padding: 6px; font-size: 10px; }
+  #installApp { padding: 6px; font-size: 10px; }
   #recordPages { padding: 10px; }
   #recordBests { font-size: 9px; }
 }
@@ -153,8 +153,61 @@ body:has(.hasReport) :is(#toast,#mobileControls,#popFeed) { visibility: hidden; 
 }
 
 /* Career progress and optional feedback. */
-#recordsButton { display: flex; align-items: center; justify-content: center; gap: 10px; }
-#menuRank { color: var(--tactical-green); padding-right: 10px; border-right: 1px solid #ffffff44; }
+#recordsButton {
+  display:flex;
+  align-items:center;
+  text-align:left;
+  padding:12px 16px;
+  gap:14px;
+  color:#eafff7;
+  background:linear-gradient(115deg,#113830fa,#071716fc 76%);
+  border-color:#66ddba94;
+  text-transform:none;
+  letter-spacing:normal;
+  font-variant-numeric:tabular-nums;
+}
+.rankCrest { flex:none; width:40px; color:#74f3cb; }
+[data-rank="Rookie"] .rankCrest { color:#b1c9c9; }
+[data-rank="Tracker"] .rankCrest { color:#a4ddff; }
+[data-rank="Ranger"] .rankCrest { color:#91baff; }
+[data-rank="Veteran"] .rankCrest { color:#c8abff; }
+[data-rank="Vanguard"] .rankCrest { color:#ffad89; }
+[data-rank="Elite"] .rankCrest { color:#ffca55; }
+[data-rank="Legend"] .rankCrest { color:#ffe58a; filter:drop-shadow(0 0 5px #ffc25688); }
+.rankSummary { flex:1; min-width:0; }
+.rankRow { display:flex; align-items:center; justify-content:space-between; gap:5px; }
+#menuRank { font-size:17px; font-weight:900; line-height:1.1; }
+.recordLink { display:flex; align-items:center; gap:6px; font-size:11px; color:#9cddcf; }
+.recordLink span { font-size:21px; line-height:.8; }
+.rankTrack { display:block; margin:8px 0 5px; height:6px; border-radius:2px; background:#ffffff25; }
+#menuRankFill { display:block; height:100%; background:linear-gradient(90deg,#35caaa,#97ffd0); border-radius:inherit; }
+.rankNumbers { color:#b1ccc7; font-size:11px; font-weight:650; }
+#menuXP { color:#87f5cf; font-weight:850; }
+#installApp {
+  position:absolute;
+  bottom:calc(12px + env(safe-area-inset-bottom));
+  left:50%;
+  transform:translateX(-50%);
+  z-index:2;
+  cursor:pointer;
+}
+@media (max-width:960px), (max-height:540px) {
+  #recordsButton { padding:9px 11px; gap:9px; }
+  .rankCrest { width:31px; }
+  #menuRank { font-size:14px; }
+  .recordLink, .rankNumbers { font-size:10px; }
+  .rankTrack { height:5px; margin:6px 0 4px; }
+  #menuNext { text-align:right; }
+}
+@media (max-width:360px), (orientation:landscape) and (max-width:700px) {
+  #recordsButton { padding:7px 8px; gap:7px; }
+  #menuRank { font-size:13px; }
+  .recordLink { gap:3px; }
+  .rankCrest { width:27px; }
+}
+@media (orientation:landscape) and (max-height:540px) {
+  #menu #installApp { left:auto; right:calc(132px + env(safe-area-inset-right)); transform:none; min-height:38px; }
+}
 #careerRank, #xpReward {
   display: grid;
   grid-template-columns: auto auto;
@@ -166,7 +219,16 @@ body:has(.hasReport) :is(#toast,#mobileControls,#popFeed) { visibility: hidden; 
   border-left: 2px solid var(--tactical-green);
   text-align: left;
 }
-#careerRank { margin-bottom: 10px; }
+#careerRank {
+  margin-bottom: 14px;
+  padding:14px;
+  background:linear-gradient(110deg,#123c35,#0b2523);
+  border:1px solid #66ddba66;
+  border-radius:8px;
+}
+#careerRank #rankName { font-size:17px; color:#eafff7; }
+#careerRank #rankXP { color:#87f5cf; }
+#careerRank #rankMeter { height:9px; accent-color:#70eabe; }
 #rankName, #earnedXP { font-size: 14px; color: var(--tactical-green); }
 #careerRank span, #xpReward span { text-align: right; }
 #rankDetail, #chainMessage { grid-column: 1 / -1; color: #d7e4df; }
@@ -175,16 +237,12 @@ body:has(.hasReport) :is(#toast,#mobileControls,#popFeed) { visibility: hidden; 
 #hapticsOption[hidden] { display: none; }
 .settingsCard { max-height: calc(100dvh - 24px); overflow-y: auto; touch-action: pan-y; }
 @media (max-width: 480px) {
-  .menuTools { flex-wrap: wrap; gap: 5px; }
-  .menuTools #recordsButton { flex: 1 0 100%; }
   #xpReward { font-size: 11px; }
 }
 @media (max-height: 540px) {
   #xpReward { margin-top: 5px; padding: 3px 6px; font-size: 11px; gap: 2px; }
   #earnedXP { font-size: 12px; }
   #earnedMeter { height: 3px; }
-  #mainMenuCard .menuTools { flex-wrap: nowrap; }
-  #mainMenuCard #recordsButton { flex: initial; }
   #settingsModal .settingsPanel { grid-template-columns: repeat(3,minmax(0,1fr)); }
   #settingsModal .setting { padding: 4px; gap: 3px; font-size: 10px; }
 }
@@ -207,7 +265,6 @@ body:has(.hasReport) :is(#toast,#mobileControls,#popFeed) { visibility: hidden; 
   #dailyHunt:not([hidden]) { padding-inline: 10px; gap: 7px; font-size: 13px; }
   #dailyClock { font-size: 10px; }
   #dailyDetails { font-size: 11px; }
-  #mainMenuCard .menuTools button { padding: 5px; font-size: 10px; }
   #menu .controlsButton { left: auto; right: calc(74px + env(safe-area-inset-right)); }
 }
 @media (orientation: landscape) and (max-height: 360px) {
@@ -217,7 +274,7 @@ body:has(.hasReport) :is(#toast,#mobileControls,#popFeed) { visibility: hidden; 
 @media (orientation: portrait) {
   #menu:not(.quick-select) {
     justify-content: center;
-    padding: max(5dvh,env(safe-area-inset-top)) 0 calc(12px + env(safe-area-inset-bottom));
+    padding: max(5dvh,env(safe-area-inset-top)) 0 calc(66px + env(safe-area-inset-bottom));
     background: linear-gradient(0deg,#010707 0%,#031011dd 17%,transparent 43%,transparent 73%,#07122088),
                 var(--island-scene) center/cover;
   }
@@ -230,15 +287,10 @@ body:has(.hasReport) :is(#toast,#mobileControls,#popFeed) { visibility: hidden; 
   #mainMenuCard h1 { width:min(86vw,43dvh); margin:0 auto 7px; }
   #mainMenuCard .menuTagline { font-size:clamp(9px,2.55vw,14px); margin:0; }
   #mainMenuCard .startActions { width:min(88vw,440px); margin:auto auto 0; gap:clamp(6px,1dvh,12px); }
-  #mainMenuCard .menuTools { width: min(100%,calc(100vw - 138px)); margin:auto; }
   #menu .controlsButton, #menu .settingsGear { bottom:calc(12px + env(safe-area-inset-bottom)); width:44px; height:44px; }
   #menu .controlsButton { left:14px; }
   #menu .settingsGear { right:14px; }
-  #mainMenuCard .menuTools button { min-height:44px; }
 }
 @media (orientation: portrait) and (max-height: 680px) {
   #mainMenuCard .startBtn, #dailyHunt:not([hidden]) { min-height: 46px; padding-block:5px; }
-  #mainMenuCard .menuTools { flex-wrap:nowrap; }
-  #mainMenuCard .menuTools #recordsButton { flex:initial; }
-  #mainMenuCard .menuTools button { font-size:9px; padding:3px; }
 }
