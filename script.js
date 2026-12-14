@@ -227,7 +227,7 @@
   const INSERTION_FALL_SPEED = Math.max(2, configNumber(MISSION_CONFIG, 'insertionFallSpeed', 5.8));
   const FIRST_WAVE_SIZE = Math.max(0, Math.floor(configNumber(MISSION_CONFIG, 'firstWaveSize', 3)));
   const INITIAL_SEED = Math.floor(configNumber(CONFIG, 'initialSeed', 729641));
-  const QUICK_BIOMES = ['forest', 'dunes', 'rocky', 'swamp', 'ashlands', 'tundra', 'dustfield'];
+  const QUICK_BIOMES = ZomVoxHunts.biomes;
   const AMMO_PICKUP_ROUNDS = Math.max(1, Math.floor(configNumber(PICKUP_CONFIG, 'ammoRounds', 6)));
   const MAP_AMMO_PICKUP_CHANCE = Math.max(0, Math.min(1, configNumber(PICKUP_CONFIG, 'mapAmmoChance', 0.28)));
   const ENEMY_C4_DROP_CHANCE = Math.max(0, Math.min(1, configNumber(PICKUP_CONFIG, 'enemyC4DropChance', 0.06)));
@@ -307,7 +307,7 @@
     'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight',
     'Space', 'ShiftLeft', 'ShiftRight'
   ]);
-  const BUILD_VERSION = configString(CONFIG, 'buildVersion', '2026.12.14.3');
+  const BUILD_VERSION = configString(CONFIG, 'buildVersion', '2026.12.14.4');
   const COMMS_DROP_IN = configString(COMMS_CONFIG, 'dropIn', 'Clear {zombieTotal} infected on {islandName}, then return to the drop zone.');
   const COMMS_EXFIL = configString(COMMS_CONFIG, 'extraction', 'Follow the beacon. Hold the drop zone for {extractionSeconds} seconds.');
   const COMMS_HUNT_COMPLETE = configString(COMMS_CONFIG, 'huntComplete', 'Extraction confirmed. Ready for the next island?');
@@ -1247,6 +1247,8 @@
   function updateStartButtonLabel() {
     const label = play ? play.querySelector('span') : null;
     if (label) label.textContent = desktopPaused ? 'Resume Hunt' : 'Start Hunt';
+    $('dailyHunt').hidden = desktopPaused;
+    huntUI.menu();
   }
 
   const QUICK_PROGRESS_KEY = 'zomvoxQuickHuntProgress';
@@ -1301,6 +1303,59 @@
   }
 
   let quickProgress = loadQuickProgress();
+  const H = ZomVoxHunts;
+  const RECORD_KEY = 'zomvoxCareerV1';
+  let career;
+  try {
+    career = H.load(JSON.parse(localStorage.getItem(RECORD_KEY)) || { legacy: quickProgress.stats.quickHuntRuns });
+  } catch (_) {
+    career = H.load();
+  }
+  const huntUI = createHuntUI({ record: career, label: currentBiomeLabel, clock: formatRunTime,
+    url: runShareUrl, legacy: career.legacy, sound });
+  let dailyDay = null;
+  let regularPerks = null;
+  let attempt = null;
+  let report = null;
+  let crates = [];
+
+  function saveCareer() {
+    try {
+      localStorage.setItem(RECORD_KEY, JSON.stringify(career));
+      huntUI.setSaved(true);
+    } catch (_) {
+      huntUI.setSaved(false);
+    }
+  }
+
+  function applyGold() {
+    document.body.classList.toggle('gold-reticle', career.gold && career.goldOn);
+  }
+  applyGold();
+  $('goldToggle').addEventListener('change', e => {
+    career.goldOn = e.target.checked;
+    applyGold();
+    saveCareer();
+  });
+
+  function finishAttempt(won) {
+    if (!attempt) return;
+    const result = H.evaluate({ ...attempt, kills: player.kills, headshots: player.headshots,
+      revives: player.deaths, wounded: player.woundRecoveryTimer > 0 }, won);
+    attempt = null;
+    const news = H.saveResult(career, result);
+    saveCareer();
+    report = { result, news };
+  }
+
+  function leaveDaily() {
+    if (regularPerks) {
+      Object.assign(activePerks, regularPerks);
+      renderFieldPerks();
+    }
+    dailyDay = null;
+    regularPerks = null;
+  }
 
   function saveQuickProgress() {
     try { localStorage.setItem(QUICK_PROGRESS_KEY, JSON.stringify(quickProgress)); }
@@ -1534,6 +1589,7 @@
   }
 
   function hideHuntDecisionOverlay() {
+    huntUI.clear();
     if (!huntDecisionOverlay) return;
     huntDecisionOverlay.classList.remove('show');
     huntDecisionOverlay.hidden = true;
@@ -1555,11 +1611,10 @@
   function showHuntDecisionPrompt() {
     if (mission.huntDecisionShown) return;
     mission.huntDecisionShown = true;
-    const stat = (count, label) => count + ' ' + label + (count === 1 ? '' : 's');
-    const summary = [stat(player.kills, 'kill'), stat(player.headshots, 'headshot'), stat(player.deaths, 'revive')].join(' · ');
-    showRadioDecisionPrompt('Extracted', summary, formatCommsMessage(COMMS_HUNT_COMPLETE), 6.2);
-    huntAccept.textContent = 'Next island';
-    huntDecline.textContent = 'Return to base';
+    const won = report.result.won;
+    showRadioDecisionPrompt(won ? 'Extracted' : 'Signal lost', '', '', 0);
+    hideRadioComms();
+    huntUI.result(report.result, report.news);
   }
 
   function beginHuntCompleteDecision() {
@@ -1573,7 +1628,11 @@
   }
 
   function chooseNextHunt() {
-    const next = pickRandomHunt();
+    const next = dailyDay === null ? pickRandomHunt() : H.daily();
+    if (dailyDay !== null) {
+      dailyDay = next.day;
+      resetActivePerks();
+    }
     mission.quickBiome = next.biome;
     mission.quickGoal = next.goal;
     return next;
@@ -1608,6 +1667,7 @@
     mission.huntDecisionTimer = 0;
     mission.huntDecisionShown = false;
     document.body.classList.remove('hunt-complete-fade');
+    leaveDaily();
     returnToMainMenu('Returning to base.');
   }
 
@@ -1629,7 +1689,7 @@
     const progress = Math.min(1, extractionState.timer / extractionState.duration);
     worldFill.style.width = (progress * 100).toFixed(1) + '%';
     if (progress < .38) worldText.textContent = 'Contacting command...';
-    else if (progress < .76) worldText.textContent = 'Extraction confirmed...';
+    else if (progress < .76) worldText.textContent = report?.result.won ? 'Extraction confirmed...' : 'Restoring signal...';
     else worldText.textContent = 'Preparing redeploy...';
     updateParticles(dt);
     if (progress >= 1) {
@@ -2291,6 +2351,134 @@
     if (y <= WATER_LEVEL + 1) return false;
     if (blocksMovement(getBlock(x, y, z)) || blocksMovement(getBlock(x, y + 1, z))) return false;
     return true;
+  }
+
+// Only place treasure along dry paths the player can walk in both directions.
+  function buildCrates(zone) {
+    const seen = new Uint8Array(floorHeights.length);
+    const spots = [];
+    const start = pathIndex(zone.x, zone.z);
+    pathQueue[0] = start;
+    seen[start] = 1;
+    let count = 1;
+    for (let head = 0; head < count; head++) {
+      const cell = pathQueue[head];
+      const x = Math.floor(cell / pathWidth) + WORLD_MIN - .5;
+      const z = cell % pathWidth + WORLD_MIN - .5;
+      const y = floorHeights[cell];
+      const d = Math.hypot(x - zone.x, z - zone.z);
+      if (d > 45) continue;
+      if (d >= 10 && !toxicBarrels.some(b => Math.hypot(b.x - x, b.z - z) < 4)) {
+        spots.push({ x, y, z, d });
+      }
+      for (const offset of pathOffsets) {
+        const next = cell + offset;
+        const h = floorHeights[next];
+        if (!h || seen[next] || Math.abs(h - y) > PLAYER_STEP_HEIGHT) continue;
+        const nx = Math.floor(next / pathWidth) + WORLD_MIN - 1;
+        const nz = next % pathWidth + WORLD_MIN - 1;
+        if (!isAutoStepSurface(getBlock(nx, h - 1, nz))) continue;
+        seen[next] = 1;
+        pathQueue[count++] = next;
+      }
+    }
+
+    const boxes = [];
+    for (const tier of H.loot(currentSeed)) {
+      const offset = Math.floor(H.roll(currentSeed + 137 * boxes.length) * spots.length);
+      for (let n = 0; n < spots.length; n++) {
+        const spot = spots[(offset + n) % spots.length];
+        if (boxes.some(b => Math.hypot(b.x - spot.x, b.z - spot.z) < 10)) continue;
+        boxes.push({ ...spot, tier, opened: 0, chimed: false });
+        break;
+      }
+    }
+    if (boxes.length) boxes.reduce((a, b) => a.d > b.d ? a : b).relic = true;
+    return boxes;
+  }
+
+  const crateColors = [14, 23, 42, 46, 20];
+
+  function openCrate(box) {
+    box.opened = .001;
+    attempt.crates++;
+    const tier = box.tier;
+    let reward;
+    if (tier === 4 && !career.gold) {
+      career.gold = true;
+      applyGold();
+      saveCareer();
+      reward = 'Gold reticle unlocked';
+    } else if (tier >= 3) {
+      attempt.magnet = 30;
+      reward = 'Pickup range doubled for 30s';
+    } else if (tier === 2 && availablePerkChoices().length) {
+      const id = nextPerkId(box.x, box.z);
+      equipPerk(id);
+      reward = PERK_CHOICES.find(p => p.id === id).name;
+    } else {
+      const rounds = tier ? AMMO_PICKUP_ROUNDS : Math.ceil(AMMO_PICKUP_ROUNDS / 2);
+      player.reserve += rounds;
+      reward = '+' + rounds + ' ammo';
+    }
+    if (box.relic) {
+      attempt.relic = true;
+      career.islands[attempt.biome].visited = true;
+      career.islands[attempt.biome].relic = true;
+      saveCareer();
+      popMessage(currentBiomeLabel() + ' relic', 'pickup perk');
+    }
+    showToast(H.tiers[tier] + ' crate · ' + reward, false, ['','ammo','perk','perk','c4'][tier]);
+    sound('pickup', .8, 1 + tier * .06);
+    spawnParticles(box.x, box.y + .7, box.z, 12, crateColors[tier]);
+  }
+
+  function updateCrates(dt) {
+    attempt.magnet = Math.max(0, attempt.magnet - dt);
+    for (const box of crates) {
+      if (box.opened) {
+        box.opened = Math.min(1, box.opened + dt * 3);
+        continue;
+      }
+      const d = Math.hypot(player.pos[0] - box.x, player.pos[2] - box.z);
+      if (!box.chimed && d < 5 && Math.abs(player.pos[1] - box.y) < 3) {
+        box.chimed = true;
+        sound('confirm', .34, 1.3);
+      }
+      if (d < 1.4 && Math.abs(player.pos[1] - box.y) < 1.1) openCrate(box);
+    }
+  }
+
+  function drawCrates(arr, time) {
+    for (const box of crates) {
+      const { x, y, z, tier, opened } = box;
+      if (Math.hypot(player.pos[0] - x, player.pos[2] - z) > 34) continue;
+      const color = opened ? 36 : crateColors[tier];
+      const pitch = -1.93 * (1 - (1 - opened) ** 3);
+      const lid = (dx, dy, dz, w, h, d, type) =>
+        pushBoxJointY(arr, x, y, z, dx, dy, dz, w, h, d, .51, -.36, pitch, 0, type);
+      pushBox(arr, x - .46, y + .03, z - .35, .92, .47, .7, 4);
+      pushBox(arr, x - .47, y + .06, z - .36, .94, .07, .72, 28);
+      pushBox(arr, x - .47, y + .37, z - .36, .94, .08, .72, color);
+      pushBox(arr, x - .39, y + .5, z - .29, .78, .01, .58, 39);
+      lid(-.48, .51, -.37, .96, .16, .74, 28);
+      for (const dx of [-.36, .26]) {
+        pushBox(arr, x + dx, y, z - .37, .1, .51, .74, 36);
+        lid(dx, .51, -.38, .1, .18, .76, color);
+      }
+      lid(-.085, .41, .37, .17, .17, .05, color);
+      if (opened) continue;
+      for (let i = 0; i < 3; i++) {
+        const t = (time * .54 + i / 3) % 1;
+        const s = .055 * Math.sin(t * Math.PI);
+        pushBox(arr, x + .31 * Math.cos(i * 2 + time), y + .75 + t * .6,
+          z + .27 * Math.sin(i * 2 + time), s, s, s, color);
+      }
+      if (box.relic) {
+        pushBoxJointY(arr, x, y + 1.08 + .07 * Math.sin(time * 3), z,
+          -.105, -.105, -.105, .21, .21, .21, 0, 0, Math.PI / 4, time * 1.7, 48);
+      }
+    }
   }
 
   function buildToxicBarrels() {
@@ -3051,6 +3239,8 @@
     });
   }
   function rebuildMeshes() {
+    // The sky draws first on the new island. Release attributes bound to old terrain.
+    for (const attr of [loc.pos, loc.normal, loc.uv, loc.type]) gl.disableVertexAttribArray(attr);
     [...chunkMeshes.keys()].forEach(ck => disposeChunkMesh(ck));
     const opaque = [], water = [];
     // Keep empty global meshes for compatibility; terrain is drawn per chunk.
@@ -3620,6 +3810,7 @@
 
   function damagePlayer(amount, impactSound = null) {
     if (!canDamagePlayer()) return false;
+    const before = player.health;
     const biteDamage = amount >= STARTING_HEALTH / 2 - 0.01;
     const secondBite = biteDamage && player.woundRecoveryTimer > 0;
     if (secondBite) {
@@ -3636,6 +3827,7 @@
       player.health -= amount;
     }
     player.invuln = .45;
+    if (attempt) attempt.damage += Math.max(0, before - Math.max(0, player.health));
     pulseDamage();
     shakeScreen();
     if (impactSound) sound(impactSound);
@@ -3868,55 +4060,18 @@
     showToast(message);
   }
 
-  function returnToMainMenuFromDeath(message, showQuickPicker = false) {
+  function giveUpMission() {
+    if (!deathState.active || !deathState.decisionActive) return;
     sound('confirm');
-    deathState.active = false;
-    deathState.ready = false;
-    deathState.timer = 0;
-    deathState.fadeStarted = false;
-    deathState.overlayShown = false;
-    deathState.decisionActive = false;
-    deathState.decisionShown = false;
-    deathState.reviving = false;
-    deathState.reviveTimer = 0;
-    deathState.bloodTimer = 0;
-    extractionState.active = false;
-    extractionState.timer = 0;
-    extractionState.seed = null;
-    mission.huntDecisionActive = false;
-    mission.huntDecisionTimer = 0;
-    mission.huntDecisionShown = false;
-    hideHuntDecisionOverlay();
-    clearWoundRecovery();
-    locked = false;
-    desktopPaused = false;
-    if (document.pointerLockElement === canvas && document.exitPointerLock) document.exitPointerLock();
-    document.body.classList.remove('dead', 'low-health', 'wounded', 'death-cinematic', 'death-fading', 'death-card-ready', 'hunt-complete-fade', 'extraction-fade');
-    deathOverlay.classList.remove('show', 'ready', 'cinematic', 'awaiting-choice', 'reviving');
-    worldOverlay.classList.remove('show');
-    deathStats.textContent = '';
-    deathStats.classList.remove('simple');
-    renderDeathUnlocks(null);
-    hideDeathShare();
-    deathTitle.textContent = 'DOWNED';
-    deathText.textContent = 'Respond to Mission Command';
-    deathFill.style.width = '0%';
-    menu.style.display = 'flex';
-    updateStartButtonLabel();
+    finishAttempt(false);
     window.ZomVoxAnalytics?.levelEnd(currentLocationLabel(), false, analyticsContext({
       reason: 'death_give_up'
     }));
-    trackGameEvent('session_quit', { reason: message, from_death: true });
-    mission.quickBiome = 'forest';
-    mission.quickGoal = 0;
-    document.body.classList.remove('quick-mode');
-    updateAmbientSound(true);
-    showToast(message);
-  }
-
-  function giveUpMission() {
-    if (!deathState.active) return;
-    returnToMainMenuFromDeath('Signal lost. Awaiting next hunt.', false);
+    deathState.active = deathState.decisionActive = false;
+    document.body.classList.remove('dead', 'death-cinematic');
+    hideHuntDecisionOverlay();
+    beginHuntCompleteDecision();
+    showHuntDecisionPrompt();
   }
 
   function startReload() {
@@ -4081,6 +4236,7 @@
     stopEnemySounds(enemy);
     const dist = options.dist || Math.hypot(enemy.x - player.pos[0], enemy.z - player.pos[2]);
     player.kills++;
+    if (attempt) attempt.bestCombo = Math.max(attempt.bestCombo, player.lifeKills + 1);
     player.lifeKills++;
     player.lifeLongestShot = Math.max(player.lifeLongestShot, dist);
     if (options.headshot) {
@@ -4156,6 +4312,10 @@
     triggerCrosshairFlash('shot');
     sound('shoot');
     const hit = raycastProjectile(58);
+    if (attempt) {
+      attempt.shots++;
+      if (hit.kind === 'enemy') attempt.hits++;
+    }
     applyShotRecoil();
     if (hit.kind === 'enemy') {
       const wasHeadshot = hit.head;
@@ -4426,6 +4586,7 @@
   }
 
   function updatePickups(dt) {
+    const magnetRadius = PICKUP_MAGNET_RADIUS * (attempt?.magnet > 0 ? 2 : 1);
     for (const p of pickups) {
       if (p.kind === 'perk') emitPerkSmoke(p, dt);
       if (p.vx || p.vy || p.vz) {
@@ -4445,8 +4606,8 @@
       }
       p.bob += dt * 3.2;
       let dist = Math.hypot(p.x - player.pos[0], p.z - player.pos[2]);
-      if (!(p.vx || p.vy || p.vz) && dist < PICKUP_MAGNET_RADIUS && dist > 1.45 && Math.abs(p.y - player.pos[1]) < 3.1) {
-        const pull = Math.min(1, dt * (2.4 + (PICKUP_MAGNET_RADIUS - dist) * 1.2));
+      if (!(p.vx || p.vy || p.vz) && dist < magnetRadius && dist > 1.45 && Math.abs(p.y - player.pos[1]) < 3.1) {
+        const pull = Math.min(1, dt * (2.4 + (magnetRadius - dist) * 1.2));
         p.x += (player.pos[0] - p.x) * pull;
         p.z += (player.pos[2] - p.z) * pull;
         p.y += (player.pos[1] + 1.0 - p.y) * Math.min(1, pull * .55);
@@ -4712,6 +4873,7 @@
   function completeQuickHunt() {
     if (mission.completed) return;
     mission.completed = true;
+    finishAttempt(true);
     nextSpawnTimer = 999;
     clearRemainingMissionEnemies();
     const run = {
@@ -4730,6 +4892,7 @@
       active_perks: activePerkNames().length
     });
     sound('objectiveClear');
+    showRadioComms(formatCommsMessage(COMMS_HUNT_COMPLETE), .85);
     beginHuntCompleteDecision();
   }
 
@@ -4779,8 +4942,13 @@
     const count = Math.max(0, currentInfectedGoal() - player.kills);
     if (lastObjectiveRemaining !== null && count < lastObjectiveRemaining) pulseObjectiveHud();
     lastObjectiveRemaining = count;
+    const boost = $('pickupBoost');
+    const left = Math.ceil(attempt?.magnet || 0);
+    boost.hidden = !left;
+    if (left) boost.textContent = '2× pickup · ' + left + 's';
+    const mode = dailyDay === null ? 'Hunt' : 'Daily';
     const text = mission.completed ? 'Extraction complete' : mission.phase === PHASE_EXFIL
-      ? 'Extract at drop zone' : `Hunt · ${count} remain`;
+      ? 'Extract at drop zone' : mode + ' · ' + count + ' remain';
     updateExfilHud();
     setKillHud(false, count);
     objectiveText.textContent = text;
@@ -4826,6 +4994,10 @@
     if (!locked && menu.style.display !== 'none') {
       updateHud();
       return;
+    }
+    if (attempt && !mission.insertionActive) {
+      attempt.seconds += dt;
+      updateCrates(dt);
     }
     if (player.invuln > 0) player.invuln -= dt;
     if (player.shotCooldown > 0) player.shotCooldown -= dt;
@@ -5038,6 +5210,7 @@
 
   function buildDynamicMesh(time) {
     const arr = [];
+    drawCrates(arr, time);
     for (const orb of bileOrbs) {
       pushBox(arr, orb.x - .14, orb.y - .14, orb.z - .14, .28, .28, .28, 23);
       for (let i = 1; i <= 3; i++) {
@@ -5286,6 +5459,9 @@ function currentWaterIsDangerous() {
     const activeQuickBiome = normalizeBiome(mission.quickBiome);
     const activeQuickGoal = Math.max(0, Math.floor(mission.quickGoal || 0));
     currentSeed = seed;
+    report = null;
+    // The menu also generates scenery. Only playable islands count.
+    attempt = activeQuickGoal ? H.start(activeQuickBiome, activeQuickGoal, dailyDay) : null;
     mission.islandIndex = 0;
     world.fill(0);
     edits = new Map();
@@ -5389,10 +5565,11 @@ function currentWaterIsDangerous() {
     player.pos = [zone.x, zone.y + 1.2, zone.z];
     player.vel = [0, 0, 0];
     toxicBarrels = buildToxicBarrels();
+    crates = attempt ? buildCrates(zone) : [];
     rebuildMeshes();
     mission.phase = PHASE_ZOMBIE_THREAT;
     mission.objectiveAcknowledged = true;
-    mission.hudTitle = 'Frontier Hunt';
+    mission.hudTitle = dailyDay === null ? 'Frontier Hunt' : 'Daily Island';
     mission.hudMeta = currentBiomeLabel() + ' // Clear ' + currentInfectedGoal();
     setWeaponUnlocked(true);
     nextSpawnTimer = 1.6;
@@ -5426,7 +5603,7 @@ function currentWaterIsDangerous() {
     requestPointerLockAfterUi();
   }
 
-  function startRandomQuickHunt() {
+  function startHunt() {
     if (desktopPaused) {
       sound('confirm');
       desktopPaused = false;
@@ -5520,7 +5697,13 @@ function currentWaterIsDangerous() {
       if (canRequestGameplayPointerLock() && document.pointerLockElement !== canvas) requestPointerLockSafe();
     }, 80);
   }
-  play.addEventListener('click', startRandomQuickHunt);
+  play.addEventListener('click', startHunt);
+  $('dailyHunt').addEventListener('click', () => {
+    if (desktopPaused) return;
+    regularPerks = { ...activePerks };
+    dailyDay = H.dayAt();
+    startHunt();
+  });
   if (controlsButton) controlsButton.addEventListener('click', openControlsModal);
   if (controlsClose) controlsClose.addEventListener('click', closeControlsModal);
   if (controlsModal) controlsModal.addEventListener('click', event => {
@@ -5570,6 +5753,8 @@ function currentWaterIsDangerous() {
     player.pitch = Math.max(-cap, Math.min(cap, player.pitch));
   });
   document.addEventListener('keydown', (e) => {
+    if ($('records').open) return;
+    if (e.code === 'Enter' && huntDecisionOverlay.contains(e.target)) return;
     if (e.code === 'Escape' && locked && !e.repeat) {
       e.preventDefault();
       pauseDesktopHunt();
@@ -5587,7 +5772,7 @@ function currentWaterIsDangerous() {
         return;
       }
     }
-    if (mission.huntDecisionActive && mission.huntDecisionShown) {
+    if (mission.huntDecisionActive && mission.huntDecisionShown && !e.repeat) {
       if (e.code === 'Enter' || e.code === 'KeyY') {
         e.preventDefault();
         acceptHuntDecision();
@@ -5604,7 +5789,7 @@ function currentWaterIsDangerous() {
       acknowledgeObjectiveBriefing();
       return;
     }
-    if (!keyboardControlsActive()) {
+    if (extractionState.active || mission.huntDecisionActive || !keyboardControlsActive()) {
       if (HELD_GAMEPLAY_KEYS.has(e.code)) {
         keys[e.code] = false;
         e.preventDefault();
@@ -5618,7 +5803,9 @@ function currentWaterIsDangerous() {
     if (e.code === 'KeyR' && !e.repeat) startReload();
     if (e.code === 'KeyC' && !e.repeat) placeC4();
     if (e.code === 'KeyN' && !e.repeat) {
-      beginWorldRebuild(quickSeedForBiome(mission.quickBiome));
+      finishAttempt(false);
+      if (dailyDay !== null) resetActivePerks();
+      beginWorldRebuild(dailyDay === null ? quickSeedForBiome(mission.quickBiome) : currentSeed);
     }
   });
   document.addEventListener('keyup', (e) => {
@@ -5628,7 +5815,10 @@ function currentWaterIsDangerous() {
     }
   });
   window.addEventListener('blur', () => clearMovementInput());
-  window.addEventListener('pagehide', () => clearMovementInput());
+  window.addEventListener('pagehide', event => {
+    clearMovementInput();
+    if (!event.persisted && attempt && !mission.insertionActive) finishAttempt(false);
+  });
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) clearMovementInput();
   });

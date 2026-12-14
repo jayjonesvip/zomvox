@@ -50,8 +50,9 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;600;700;800;900&display=swap" rel="stylesheet" />
 <link rel="preload" as="image" href="assets/zomvox-splash.png" />
-<link rel="stylesheet" href="styles.css?v=2026.12.14.3" />
-<link rel="stylesheet" href="hud-theme.css?v=2026.12.14.3" />
+<link rel="stylesheet" href="styles.css?v=2026.12.14.4" />
+<link rel="stylesheet" href="hud-theme.css?v=2026.12.14.4" />
+<link rel="stylesheet" href="hunts.css?v=2026.12.14.4" />
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
@@ -120,6 +121,7 @@
   <div class="missionLabel">Objective</div>
   <div class="killHud" id="killHud" hidden></div>
   <div id="objectiveText"></div>
+  <div id="pickupBoost" hidden></div>
   <div id="objectiveMeta">Remaining</div>
 </div>
 <div id="commandBanner" aria-live="polite">
@@ -140,6 +142,20 @@
     <div class="briefingTopline">Mission Command</div>
     <div class="huntDecisionTitle">Awaiting Orders</div>
     <div class="huntDecisionBody">Ready for the next mission?</div>
+    <section id="huntReport" hidden>
+      <div class="reportTop">
+        <div id="gradeStamp"></div>
+        <div><strong id="gradeTitle"></strong><div id="reportIsland"></div><div id="recordNews"></div></div>
+      </div>
+      <div id="resultStats"></div>
+      <div id="commendations"></div>
+      <div class="reportTools">
+        <button type="button" id="scoreButton" aria-expanded="false" aria-controls="scoreInfo">Scoring</button>
+        <button type="button" id="shareResult">Share result</button>
+      </div>
+      <div id="scoreInfo" hidden></div>
+      <textarea readonly id="copyResult" hidden aria-label="Copy result"></textarea>
+    </section>
     <div class="huntDecisionActions">
       <button id="huntAccept" type="button">Yes</button>
       <button id="huntDecline" type="button">No</button>
@@ -217,9 +233,36 @@
     <p class="menuTagline">Kill zombies. Contain the infection.</p>
     <div class="startActions">
       <button id="play" class="startBtn primaryStart" type="button"><span>Start Hunt</span></button>
-      <button id="installApp" type="button" hidden>Install ZomVox</button>
+      <button id="dailyHunt" type="button">
+        <svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+          <circle cx="12" cy="12" r="9.5"/><path d="m16 8-2.4 5.6L8 16l2.4-5.6Z" fill="currentColor"/>
+        </svg>
+        <span>Daily Island<small id="dailyDetails"></small></span>
+        <span id="dailyClock"></span>
+      </button>
+      <div class="menuTools">
+        <button id="recordsButton" type="button">Survivor Record</button>
+        <button id="installApp" type="button" hidden>Install ZomVox</button>
+      </div>
     </div>
   </div>
+  <dialog id="records" aria-labelledby="recordTitle">
+    <header><div><small>Local career</small><h2 id="recordTitle">Survivor Record</h2></div>
+      <button type="button" id="recordsClose" aria-label="Close record" autofocus>×</button>
+    </header>
+    <div id="recordPages">
+      <div id="recordTotals"></div>
+      <h3>Personal bests</h3><div id="recordBests"></div>
+      <h3 id="relicProgress"></h3>
+      <table>
+        <thead><tr><th>Island</th><th>Wins</th><th>Fastest</th><th>Grade</th><th>Relic</th></tr></thead>
+        <tbody id="islandRows"></tbody>
+      </table>
+      <p>Look for a floating diamond above one hidden crate on each island. Walk close to open it and collect the relic.</p>
+      <label id="goldOption" hidden><input type="checkbox" id="goldToggle"> Gold reticle</label>
+      <p id="recordNote"></p>
+    </div>
+  </dialog>
   <button id="controlsButton" class="controlsButton" type="button" aria-label="Open controls">&#9000;</button>
   <button id="settingsGear" class="settingsGear" type="button" aria-label="Open settings">&#9881;</button>
   <div id="controlsModal" class="controlsModal" role="dialog" aria-modal="true" aria-label="Controls" hidden>
@@ -266,7 +309,7 @@
   </div>
   <button id="updateReload" type="button">Reload</button>
 </div>
-<script src="config.js?v=2026.12.14.3"></script>
+<script src="config.js?v=2026.12.14.4"></script>
 <script src="sound.js"></script>
 <script src="audio/audio-config.js"></script>
 <script src="audio/dsp.js"></script>
@@ -277,7 +320,9 @@
 <script src="audio/ambience.js"></script>
 <script src="audio/index.js"></script>
 <script src="analytics.js"></script>
-<script src="blaster.js?v=2026.12.14.3"></script>
-<script src="script.js?v=2026.12.14.3"></script>
+<script src="blaster.js?v=2026.12.14.4"></script>
+<script src="hunts.js?v=2026.12.14.4"></script>
+<script src="hunt-ui.js?v=2026.12.14.4"></script>
+<script src="script.js?v=2026.12.14.4"></script>
 </body>
 </html>

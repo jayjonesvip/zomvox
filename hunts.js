@@ -1,0 +1,141 @@
+// Pure hunt rules, shared by the game and the offline regression tests.
+const ZomVoxHunts = (() => {
+  const DAY = 86400000;
+  const dayAt = (ms = Date.now()) => Math.floor(ms / DAY);
+  const dateLabel = day => new Date(day * DAY).toISOString().slice(0, 10);
+  const biomes = ['forest', 'dunes', 'rocky', 'swamp', 'ashlands', 'tundra', 'dustfield'];
+  const grades = ['S', 'A', 'B', 'C', 'D', 'F'];
+  const titles = ['Elite', 'Excellent', 'Skilled', 'Survivor', 'Barely alive', 'Mission failed'];
+  const tiers = ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary'];
+
+  // Integer mixing keeps the daily roll independent of the local clock zone and game RNG.
+  function roll(n) {
+    n = Math.imul(n ^ (n >>> 16), 0x7feb352d);
+    n = Math.imul(n ^ (n >>> 15), 0x846ca68b);
+    return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
+  }
+
+  function daily(day = dayAt()) {
+    return {
+      day, seed: 100000000 + Math.floor(roll(day * 3) * 900000000),
+      biome: biomes[Math.floor(roll(day * 3 + 1) * biomes.length)],
+      goal: 20 + Math.floor(roll(day * 3 + 2) * 21)
+    };
+  }
+
+  function loot(seed) {
+    const r = i => roll(seed + i * 379);
+    const list = Array(2 + Math.floor(3 * r(1))).fill(0);
+    list.push(1);
+    if (r(2) < .5) list.push(1);
+    if (r(3) < .30) list.push(2);
+    if (r(4) < .10) list.push(3);
+    if (r(5) < .02) list.push(4);
+    return list.reverse();
+  }
+
+  function start(biome, goal, day = null) {
+    return { biome, goal, day, seconds: 0, shots: 0, hits: 0, damage: 0, bestCombo: 0,
+      crates: 0, relic: false, magnet: 0 };
+  }
+
+  function gradeOf(score) {
+    if (score >= 90) return 'S';
+    if (score >= 80) return 'A';
+    if (score >= 70) return 'B';
+    if (score >= 60) return 'C';
+    return score >= 40 ? 'D' : 'F';
+  }
+
+  function evaluate(run, won) {
+    const accuracy = run.shots ? run.hits / run.shots : 0;
+    const par = 30 + run.goal * 5;
+    const speed = Math.max(0, Math.min(1, 2 - run.seconds / par));
+    const points = [
+      won ? 40 : 0,
+      Math.round(15 * accuracy),
+      Math.round(15 * run.headshots / Math.max(1, run.kills)),
+      Math.round(15 * Math.max(0, 1 - run.damage / 100)),
+      Math.round(10 * speed),
+      run.revives ? 0 : 5
+    ];
+    const score = won ? points.reduce((a, b) => a + b, 0) : 0;
+    const grade = gradeOf(score);
+    const badges = [];
+    if (won) {
+      if (!run.damage) badges.push('Untouchable');
+      if (run.seconds <= par * .8) badges.push('Speed demon');
+      if (accuracy >= .8) badges.push('Deadeye');
+      if (run.wounded) badges.push('Last stand');
+      if (grade === 'S' && !run.revives) badges.push('Perfect run');
+    }
+    return { ...run, won, seconds: Math.ceil(run.seconds), accuracy: Math.round(accuracy * 100),
+      score, points, grade, title: titles[grades.indexOf(grade)], badges };
+  }
+
+  const count = n => Number.isSafeInteger(n) && n >= 0 ? n : 0;
+  function best(raw) {
+    return { wins: count(raw?.wins), time: count(raw?.time), score: count(raw?.score),
+      visited: raw?.visited === true, relic: raw?.relic === true };
+  }
+
+  function load(raw) {
+    const record = { legacy: count(raw?.legacy), islands: {}, days: {}, gold: raw?.gold === true, goldOn: raw?.goldOn !== false };
+    for (const key of ['runs','wins','kills','headshots','shots','hits','seconds','bestCombo','bestTime',
+      'bestAccuracy','bestScore','winStreak','bestWins','crates','perfect','bestDaily']) {
+      record[key] = count(raw?.[key]);
+    }
+    for (const biome of biomes) record.islands[biome] = best(raw?.islands?.[biome]);
+    for (const [day, value] of Object.entries(raw?.days || {})) {
+      if (/^\d+$/.test(day) && count(value?.wins)) record.days[day] = best(value);
+    }
+    return record;
+  }
+
+  function streak(record, day = dayAt()) {
+    if (!record.days[day]) day--;
+    let length = 0;
+    while (record.days[day--]) length++;
+    return length;
+  }
+
+  function saveResult(record, result) {
+    const r = result;
+    const island = record.islands[r.biome];
+    record.runs++;
+    island.visited = true;
+    for (const key of ['kills','headshots','shots','hits','seconds','crates']) record[key] += r[key];
+    record.bestCombo = Math.max(record.bestCombo, r.bestCombo);
+    record.winStreak = r.won ? record.winStreak + 1 : 0;
+    record.bestWins = Math.max(record.bestWins, record.winStreak);
+    if (r.relic) island.relic = true;
+    const news = [];
+    if (!r.won) return news;
+    record.wins++;
+    if (r.badges.includes('Perfect run')) record.perfect++;
+    if (r.day !== null) {
+      const today = record.days[r.day] ||= best();
+      today.wins++;
+      if (r.score > today.score || (r.score === today.score && r.seconds < today.time)) {
+        today.score = r.score;
+        today.time = r.seconds;
+        news.push('Daily best');
+      }
+      record.bestDaily = Math.max(record.bestDaily, streak(record, r.day));
+    }
+    if (r.score > record.bestScore) news.push('Personal best');
+    if (!island.wins || r.seconds < island.time) {
+      news.push(island.wins ? 'Island best by ' + (island.time - r.seconds) + 's' : 'First island win');
+      island.time = r.seconds;
+    }
+    island.wins++;
+    island.score = Math.max(island.score, r.score);
+    record.bestTime = record.bestTime ? Math.min(record.bestTime, r.seconds) : r.seconds;
+    record.bestScore = Math.max(record.bestScore, r.score);
+    record.bestAccuracy = Math.max(record.bestAccuracy, r.accuracy);
+    return news;
+  }
+
+  return { DAY, dayAt, dateLabel, biomes, tiers, daily, loot, roll, start, gradeOf, evaluate, load, streak, saveResult };
+})();
+if (typeof module !== 'undefined') module.exports = ZomVoxHunts;

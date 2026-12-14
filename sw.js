@@ -1,11 +1,11 @@
-const CACHE_NAME = 'zomvox-pwa-2026-12-14-3';
+const CACHE_NAME = 'zomvox-pwa-2026-12-14-4';
 
 const APP_SHELL = [
   './',
   './index.html',
-  './styles.css?v=2026.12.14.3',
-  './hud-theme.css?v=2026.12.14.3',
-  './config.js?v=2026.12.14.3',
+  './styles.css?v=2026.12.14.4',
+  './hud-theme.css?v=2026.12.14.4',
+  './config.js?v=2026.12.14.4',
   './sound.js',
   './audio/audio-config.js',
   './audio/dsp.js',
@@ -16,7 +16,10 @@ const APP_SHELL = [
   './audio/ambience.js',
   './audio/index.js',
   './analytics.js',
-  './script.js?v=2026.12.14.3',
+  './hunts.css?v=2026.12.14.4',
+  './hunts.js?v=2026.12.14.4',
+  './hunt-ui.js?v=2026.12.14.4',
+  './script.js?v=2026.12.14.4',
   './manifest.webmanifest',
   './assets/favicon.ico',
   './assets/favicon-16.png',
@@ -31,7 +34,7 @@ const APP_SHELL = [
   './assets/radio-operator.svg',
   './assets/zomvox-splash.png',
   './assets/zomvox-logo-square.png',
-  './blaster.js?v=2026.12.14.3',
+  './blaster.js?v=2026.12.14.4',
   './assets/ambientAshlands.mp3',
   './assets/ambientDunes.mp3',
   './assets/ambientForest.mp3',
