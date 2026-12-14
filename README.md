@@ -28,12 +28,13 @@ ZomVox is listed on [IGDB](https://www.igdb.com/) and [DEAD.ARMY](https://dead.a
 - Splash screen build label using `BUILD_VERSION` plus the deployed document timestamp.
 - Favicon assets for browser tabs and installed shortcuts.
 - Procedural voxel terrain with themed islands: forest, dunes, rocky, swamp, ashlands, tundra, and Dustfield.
-- Dustfield adds a mostly flat desert safe-haven island with a long asphalt runway, runway markings, a control tower, an abandoned passenger terminal with a check-in desk and waiting area, debris, and sparse cacti.
+- Dustfield adds a mostly flat desert safe-haven island with a long asphalt runway, runway markings, an air traffic control tower with a panoramic cab, an abandoned passenger terminal with a check-in desk and waiting area, debris, and sparse cacti.
 - Island vegetation includes layered forest crowns, moss-draped swamp trees, charred snags, snow-laden firs, cliff junipers and flowering saguaros. Plant details are seeded and batched into terrain meshes.
+- Exposed cliffs show rock strata, weathered edges and mineral seams. Ground details vary across the islands, from desert ripples to ice cracks and volcanic embers.
 - Procedural shader detail on grass block tops, thicker grassy side bands, and textured dirt faces.
 - Biome-specific cover includes swaying grass, wildflowers, mushrooms, reeds, scrub, stone cairns, cinders and frost crystals. Nearby chunks draw this layer independently of terrain collision.
 - A directional sky with stars, sun and moon follows the day cycle. Tree canopies shade the ground.
-- Visual-only ocean plane around each island so the world reads as an island without generating thousands of extra water blocks.
+- Water changes from shallow shoreline colors to deeper hues with moving ripples, reflections and foam. Swamps have green pools, Tundra lakes stay frozen and volcanic islands retain their hazardous red water. The ocean and Dunes oases remain visual scenery.
 - Sand and mud surfaces slow players and zombies by 15%.
 - Fixed-size chunk generation so the game area stays bounded and performance remains predictable.
 - Player movement is clamped inside the generated world.
@@ -97,7 +98,7 @@ S starts at 90, A at 80, B at 70, C at 60 and D at 40. Giving up earns F. Grades
 
 ### Hidden crates
 
-Walk within reach to open a crate. Look for a floating turquoise diamond to collect one relic per biome. Crates are optional, on dry ground outside the insertion area, and never block movement.
+Walk within reach to open a crate. Look for a floating turquoise diamond to collect one relic per biome. Hidden crates target dry routes 30–56 blocks from the shared drop and extraction point. The farthest chest carries the relic, usually at least 50 blocks out. On isolated terrain, placements can come closer to keep the loot reachable. Crates are optional and never block movement.
 
 | Tier | Per-island roll | Reward |
 |---|---|---|
@@ -181,7 +182,7 @@ Common tuning options live in `config.js` under `window.ZOMVOX_CONFIG`. Edit tha
 
 ```js
 window.ZOMVOX_CONFIG = {
-  buildVersion: '2026.12.14.7',
+  buildVersion: '2026.12.14.9',
   initialSeed: 729641,
 
   environment: {

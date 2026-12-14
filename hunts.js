@@ -34,6 +34,45 @@ const ZomVoxHunts = (() => {
     return list.reverse();
   }
 
+  // buildCrates supplies only reachable, barrel-free candidates. Keep the
+  // loot roll independent of how many dry paths a particular island offers.
+  const lootRadius = 56;
+  function placeLoot(seed, spots) {
+    const tiers = loot(seed);
+    const far = spots.filter(p => p.d >= 30);
+    const outer = far.filter(p => p.d >= 50);
+    const boxes = [];
+    const relicSlot = Math.floor(roll(seed + 769) * tiers.length);
+    const spaced = p => boxes.every(b => Math.hypot(b.x - p.x, b.z - p.z) >= 10);
+    function choose(pool, index) {
+      const start = Math.floor(roll(seed + 137 * index) * pool.length);
+      for (let i = 0; i < pool.length; i++) {
+        const p = pool[(start + i) % pool.length];
+        if (spaced(p)) return p;
+      }
+    }
+    // Reserve an outer site before filling the other slots. On small dry
+    // islands, prefer the farthest remaining site over losing a reward.
+    let fallback;
+    for (let i = 0; i < tiers.length; i++) {
+      let spot = choose(i ? far : outer, i);
+      if (!spot) {
+        fallback ??= spots.slice().sort((a, b) => b.d - a.d);
+        spot = fallback.find(spaced);
+      }
+      if (!spot) break;
+      boxes.push({ ...spot, tier: tiers[i], opened: 0, chimed: false });
+    }
+    if (boxes.length) {
+      const relic = boxes.reduce((a, b) => a.d > b.d ? a : b);
+      relic.relic = true;
+      // Avoid always pairing the island relic with the highest tier.
+      const other = boxes[relicSlot % boxes.length];
+      [relic.tier, other.tier] = [other.tier, relic.tier];
+    }
+    return boxes;
+  }
+
   function start(biome, goal, day = null) {
     return { biome, goal, day, seconds: 0, shots: 0, hits: 0, damage: 0, bestCombo: 0,
       crates: 0, relic: false, magnet: 0 };
@@ -180,6 +219,6 @@ const ZomVoxHunts = (() => {
     return { news, rewards };
   }
 
-  return { DAY, dayAt, dateLabel, biomes, tiers, daily, loot, roll, start, gradeOf, evaluate, load, streak, saveResult, rank, multiplier, bank, continueChain };
+  return { DAY, dayAt, dateLabel, biomes, tiers, daily, loot, lootRadius, placeLoot, roll, start, gradeOf, evaluate, load, streak, saveResult, rank, multiplier, bank, continueChain };
 })();
 if (typeof module !== 'undefined') module.exports = ZomVoxHunts;
