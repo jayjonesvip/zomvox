@@ -12,11 +12,13 @@ window.createVoxelBlaster = function createVoxelBlaster(gl, { createProgram, pus
     uniform float uPulse;
     uniform float uCharge;
     uniform vec3 uFinish[5];
+    uniform vec3 uEdge;
     uniform float uStudio;
     uniform mediump float uStyle;
     varying vec3 vColor;
     varying vec2 vUv;
     varying float vPanel;
+    varying float vCoreZ;
 
     void main() {
       vec3 normal = mat3(uPose) * aNormal;
@@ -31,10 +33,16 @@ window.createVoxelBlaster = function createVoxelBlaster(gl, { createProgram, pus
       if (aType == 5.0) color = vec3(0.19, 0.28, 0.24);
       color *= light * (0.75 + 0.31 * uDay);
       color += vec3(0.03, 0.068, 0.09) * max(0.0, normal.y);
-      if (aType == 6.0) color = uFinish[4] * (0.6 + 0.4 * uCharge + uPulse);
+      // Facets stay colored even at the peak of the reload pulse.
+      vCoreZ = aType == 7.0 ? aPosition.z : -100.0;
+      if (aType == 6.0 || aType == 7.0) {
+        float facet = aType == 7.0 ? 0.17 * (1.0 - normal.y) : 0.0;
+        vec3 energy = mix(uEdge, uFinish[4], 0.62 + 0.38 * uCharge - facet);
+        color = energy * (0.64 + 0.36 * uCharge) + (uFinish[4] - energy * 0.78) * uPulse;
+      }
       if (aType >= 10.0) {
         float lit = step(aType - 10.0, uCharge + 0.001);
-        color = mix(vec3(0.08, 0.17, 0.19), vec3(0.33, 1.0, 0.87), lit);
+        color = mix(vec3(0.07) + 0.12 * uEdge, uFinish[4], lit);
       }
       // Keep reflected light and charge indicators neutral on the starter finish.
       vColor = uStyle < 0.0 ? vec3(dot(color, vec3(.2126,.7152,.0722))) : color;
@@ -44,13 +52,20 @@ window.createVoxelBlaster = function createVoxelBlaster(gl, { createProgram, pus
   `, `
     precision mediump float;
     uniform float uStyle;
+    uniform float uSweep;
     varying vec3 vColor;
     varying vec2 vUv;
     varying float vPanel;
+    varying float vCoreZ;
     void main() {
       vec2 edge = min(vUv, 1.0 - vUv);
       float rim = 1.0 - smoothstep(0.0, 0.035, min(edge.x, edge.y));
       vec3 paint = vColor;
+      if (vCoreZ > -10.0) {
+        // A bright voxel stripe travels across the exposed crystal as it spins.
+        float distanceToBand = abs(floor(vCoreZ) - floor(uSweep));
+        paint = mix(paint, vec3(1.0), 0.64 * (1.0 - step(1.5, distanceToBand)));
+      }
       if (vPanel > 0.5 && uStyle > 0.5) {
         vec2 cell = floor(vUv * vec2(9., 12.));
         float noise = fract(dot(cell, vec2(.383,.719)) + cell.x * cell.y * .121);
@@ -79,13 +94,14 @@ window.createVoxelBlaster = function createVoxelBlaster(gl, { createProgram, pus
   const studio = gl.getUniformLocation(program, 'uStudio');
   const style = gl.getUniformLocation(program, 'uStyle');
   const finish = gl.getUniformLocation(program, 'uFinish[0]');
+  const edge = gl.getUniformLocation(program, 'uEdge');
+  const sweep = gl.getUniformLocation(program, 'uSweep');
+  const rgb = hex => hex.slice(1).match(/../g).map(n => parseInt(n,16) / 255);
   const palettes = ZomVoxHunts.skins.list.map(skin => {
-    // Keep the original shader's linear colors, including its overbright orange.
-    if (skin.id === 'frontier') return new Float32Array([
-      .19,.24,.29, .45,.54,.60, .96,.97,.89, 1.18,.43,.05, .12,.98,.89
-    ]);
-    return new Float32Array(skin.colors.flatMap(hex =>
-      hex.slice(1).match(/../g).map(n => parseInt(n,16) / 255)));
+    const colors = new Float32Array(skin.colors.flatMap(rgb));
+    // Preserve Frontier's original shell lighting and overbright orange.
+    if (skin.id === 'frontier') colors.set([.19,.24,.29, .45,.54,.60, .96,.97,.89, 1.18,.43,.05]);
+    return { colors, edge: new Float32Array(rgb(skin.edge)) };
   });
   // Material patterns are independent of the order of tiles in the collection.
   const patterns = { graphite: -1, frontier: 0, arctic: 1, rust: 2, toxic: 3, obsidian: 4, gold: 5, infected: 6 };
@@ -93,10 +109,11 @@ window.createVoxelBlaster = function createVoxelBlaster(gl, { createProgram, pus
     const index = ZomVoxHunts.skins.list.indexOf(skin);
     gl.useProgram(program);
     gl.uniform1f(style, patterns[skin.id]);
-    gl.uniform3fv(finish, palettes[index]);
+    gl.uniform3fv(finish, palettes[index].colors);
+    gl.uniform3fv(edge, palettes[index].edge);
   }
 
-  const black = 0, graphite = 1, silver = 2, ceramic = 3, orange = 4, fabric = 5, plasma = 6;
+  const black = 0, graphite = 1, silver = 2, ceramic = 3, orange = 4, fabric = 5, plasma = 6, crystalFace = 7;
   const shell = [];
   const core = [];
   // Stepped ceramic shell, luminous seams and a recessed energy display.
@@ -156,13 +173,20 @@ window.createVoxelBlaster = function createVoxelBlaster(gl, { createProgram, pus
   pushBox(shell, -10, -27, 23, 23, 15, 22, fabric);
 
   // A floating crystal and two striped collars rotate as one during the pulse.
-  pushBox(core, -6, -4, -9, 12, 8, 18, plasma);
-  pushBox(core, -4, -6, -9, 8, 12, 18, plasma);
+  pushBox(core, -6, -4, -9, 12, 8, 18, crystalFace);
+  pushBox(core, -4, -6, -9, 8, 12, 18, crystalFace);
   for (const z of [-10, 6]) {
     pushBox(core, -7, -6, z, 14, 12, 4, black);
     pushBox(core, -6, -7, z, 12, 14, 4, graphite);
     pushBox(core, -6.5, -6.5, z + 1, 13, 13, 1.5, orange);
   }
+  // A stepped luminous socket keeps the energy visible end-on in portrait.
+  pushBox(core, -5, -5, 10, 10, 10, .4, black);
+  pushBox(core, -4, -2, 10.4, 8, 4, .3, plasma);
+  pushBox(core, -2, -4, 10.4, 4, 2, .3, plasma);
+  pushBox(core, -2, 2, 10.4, 4, 2, .3, plasma);
+  pushBox(core, -2.5, -2.5, 10.7, 5, 5, .3, graphite);
+  pushBox(core, -1.5, -1.5, 11, 3, 3, .3, plasma);
   pushBox(core, -7, -7, -1, 14, 14, 2, silver);
   const housingMesh = makeMesh(shell);
   const energyMesh = makeMesh(core);
@@ -224,6 +248,7 @@ window.createVoxelBlaster = function createVoxelBlaster(gl, { createProgram, pus
     gl.uniformMatrix4fv(projection, false, proj);
     gl.uniform1f(studio, 0);
     gl.uniform1f(daylight, day);
+    gl.uniform1f(sweep, -12 + 24 * ease(.32, .74, p));
     gl.uniform1f(pulse, flash * .8 + kick * .75);
     gl.uniform1f(charge, (player.mag + player.reloadTotal * ease(.33, .75, p)) / player.magSize);
     draw(housingMesh, model);
@@ -249,6 +274,7 @@ window.createVoxelBlaster = function createVoxelBlaster(gl, { createProgram, pus
     gl.uniformMatrix4fv(projection, false, proj);
     gl.uniform1f(studio, 1);
     gl.uniform1f(daylight, 1);
+    gl.uniform1f(sweep, -12);
     gl.uniform1f(pulse, .1);
     gl.uniform1f(charge, 1);
     draw(displayMesh, model);

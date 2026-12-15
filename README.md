@@ -58,7 +58,7 @@ ZomVox is listed on [IGDB](https://www.igdb.com/) and [DEAD.ARMY](https://dead.a
 - One-button Frontier Hunt loop with random biome selection and a random infected target from 20 to 30 kills.
 - Extraction finale at the insertion point. Follow the cyan beacon and hold the uplink for eight seconds under pressure. Leaving range pauses the uplink, and returning resumes it.
 - The HUD tracks infected remaining and seconds until bite recovery. An amber chevron near the reticle points to the closest flanking infected within ten blocks and turns red inside four blocks.
-- A 3D voxel blaster shows remaining charge on its back. The floating core animation and ammo panel progress bar follow the reload timer, including Quick Reload.
+- A 3D voxel blaster shows remaining charge on its back. The floating core animation and ammo panel progress bar follow the reload timer, including Quick Reload. The equipped finish colors the core, its moving light band, the charge display and shot effects. Ammo pickups stay green across all finishes.
 - Compact ammo HUD on desktop and mobile, plus a six-round blaster magazine with magazine-swap reloads, reserve ammo, recoil, and fire-rate cooldown.
 - Camo ammo pickups that add six rounds at a time, plus low-ammo mercy caches when reserve ammo hits zero.
 - Flat silver C4 proximity charges with blinking red dots, yellow hazard strips, one starting charge, and rare zombie drops.
@@ -230,7 +230,7 @@ Common tuning options live in `config.js` under `window.ZOMVOX_CONFIG`. Edit tha
 
 ```js
 window.ZOMVOX_CONFIG = {
-  buildVersion: '2026.12.14.20',
+  buildVersion: '2026.12.14.21',
   initialSeed: 729641,
 
   environment: {

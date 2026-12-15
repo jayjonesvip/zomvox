@@ -88,7 +88,7 @@ body.wounded:not(.stage-cleared) #healthStatus { display: block; }
 #healthBigText { font-size: 16px; color: inherit; }
 #healthStatus #healthBigFill { background: #ff846f; }
 .bigHealthBar{height:4px;border:0;border-radius:0;background:rgba(255,255,255,.13)}
-#weaponPanel{top:12px;right:28px;bottom:auto;min-width:124px;padding:9px 14px;border-bottom-color:rgba(255,212,93,.62)}
+#weaponPanel{top:12px;right:28px;bottom:auto;min-width:124px;padding:9px 14px;border-bottom-color:var(--energy-halo)}
 #weaponPanel .label{display:none}
 #bulletRack{display:none}
 #ammoReadout{justify-content:flex-end}
