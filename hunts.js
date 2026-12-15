@@ -15,11 +15,16 @@ const ZomVoxHunts = (() => {
     return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
   }
 
+  // Both modes draw uniformly from 20 through 30, inclusive.
+  function huntGoal(value) {
+    return 20 + Math.floor(value * 11);
+  }
+
   function daily(day = dayAt()) {
     return {
       day, seed: 100000000 + Math.floor(roll(day * 3) * 900000000),
       biome: biomes[Math.floor(roll(day * 3 + 1) * biomes.length)],
-      goal: 20 + Math.floor(roll(day * 3 + 2) * 21)
+      goal: huntGoal(roll(day * 3 + 2))
     };
   }
 
@@ -219,6 +224,6 @@ const ZomVoxHunts = (() => {
     return { news, rewards };
   }
 
-  return { DAY, dayAt, dateLabel, biomes, tiers, daily, loot, lootRadius, placeLoot, roll, start, gradeOf, evaluate, load, streak, saveResult, rank, multiplier, bank, continueChain };
+  return { DAY, dayAt, dateLabel, biomes, tiers, huntGoal, daily, loot, lootRadius, placeLoot, roll, start, gradeOf, evaluate, load, streak, saveResult, rank, multiplier, bank, continueChain };
 })();
 if (typeof module !== 'undefined') module.exports = ZomVoxHunts;

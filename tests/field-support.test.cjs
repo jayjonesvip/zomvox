@@ -14,14 +14,14 @@ test('per-life milestones limit session perk drops and stay useful during extrac
   }
   assert.deepEqual(earned, [
     [5, 'supplies'], [10, 'perk'], [15, 'uav'], [20, 'supplies'],
-    [25, 'perk'], [30, 'magnet'], [35, 'supplies'], [40, 'uav'],
+    [25, 'perk'], [30, 'uav'], [35, 'supplies'], [40, 'supplies'],
     [45, 'supplies'], [50, 'supplies']
   ]);
 });
 
 test('regular and daily hunts get independent timers using only elapsed game time', () => {
   const a = H.start('forest', 30);
-  const b = H.start('dustfield', 40, 12345);
+  const b = H.start('dustfield', 30, 12345);
   a.uav = S.duration;
   S.tick(a, 25);
   assert.equal(a.uav, 5);

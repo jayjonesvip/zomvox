@@ -10,16 +10,26 @@ function run(day, edits = {}, won = true) {
   }, won);
 }
 
+test('hunt targets span 20 to 30 evenly and average 25', () => {
+  const goals = Array.from({length: 1100}, (_, i) => H.huntGoal((i + .5) / 1100));
+  assert.equal(H.huntGoal(0), 20);
+  assert.equal(H.huntGoal(1 - Number.EPSILON), 30);
+  for (let goal = 20; goal <= 30; goal++) {
+    assert.equal(goals.filter(value => value === goal).length, 100);
+  }
+  assert.equal(goals.reduce((a, b) => a + b) / goals.length, 25);
+});
+
 test('daily islands change at UTC midnight and remain in the normal goal range', () => {
   const prior = H.dayAt(Date.parse('2026-12-14T18:59:59-05:00'));
   const next = H.dayAt(Date.parse('2026-12-15T00:00:00Z'));
   assert.equal(next, prior + 1);
-  assert.deepEqual(H.daily(prior), {day: 20801, seed: 476835385, biome: 'forest', goal: 38});
+  assert.deepEqual(H.daily(prior), {day: 20801, seed: 476835385, biome: 'forest', goal: 29});
   assert.notEqual(H.daily(prior).seed, H.daily(next).seed);
   for (let day = next; day < next + 365; day++) {
     const {biome, goal, seed} = H.daily(day);
     assert.ok(H.biomes.includes(biome));
-    assert.ok(goal >= 20 && goal <= 40);
+    assert.ok(goal >= 20 && goal <= 30);
     const list = H.loot(seed);
     assert.deepEqual(H.loot(seed), list);
     const common = list.filter(t => t === 0).length;

@@ -145,7 +145,7 @@
   const TIMER_CONFIG = configSection('timers');
   const COMMS_CONFIG = configSection('comms');
   const STREAK_REWARD_KILLS = FieldSupport.interval;
-  const STREAK_LABELS = { perk: 'Perk', supplies: 'Ammo', uav: 'UAV', magnet: 'Magnet' };
+  const STREAK_LABELS = { perk: 'Perk', supplies: 'Ammo', uav: 'UAV' };
   const renderRadar = FieldSupport.createRadar($('uavHud'));
   const PICKUP_MAGNET_RADIUS = 4.2;
   const KILL_CONFIRM_MESSAGES = ['INFECTED DOWN', 'CLEAN HIT', 'TARGET DROPPED', 'THREAT CLEARED'];
@@ -319,7 +319,7 @@
     'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight',
     'Space', 'ShiftLeft', 'ShiftRight'
   ]);
-  const BUILD_VERSION = configString(CONFIG, 'buildVersion', '2026.12.14.16');
+  const BUILD_VERSION = configString(CONFIG, 'buildVersion', '2026.12.14.17');
   let lastFrame = performance.now();
   const cycleStartedAt = performance.now();
   let fpsAvg = 60;
@@ -1253,7 +1253,7 @@
     lastQuickHuntBiome = biome;
     return {
       biome,
-      goal: 20 + Math.floor(Math.random() * 21),
+      goal: H.huntGoal(Math.random()),
       seed: quickSeedForBiome(biome)
     };
   }
@@ -2869,11 +2869,6 @@
       const { behind } = FieldSupport.scan(player, enemies);
       const cue = ['uav', 'uavRear', 'uavPair'][behind] || 'uavGroup';
       showRadioComms(cue, 3);
-      return true;
-    }
-    if (attempt && reward === 'magnet') {
-      attempt.magnet = FieldSupport.duration;
-      popMessage('2× PICKUP · 30s', 'pickup perk small');
       return true;
     }
 
