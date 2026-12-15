@@ -27,6 +27,10 @@
   const settingsClose = $('settingsClose');
   const installApp = $('installApp');
   const toast = $('toast');
+  const rewardToast = $('rewardToast');
+  const rewardTime = $('rewardTime');
+  const rewardQueue = ZomVoxNotifications.create(showReward, sound);
+  const perkHighlights = new Map();
   const muzzleFx = $('muzzleFx');
   const crosshairFlash = $('crosshairFlash');
   const damageFlash = $('damageFlash');
@@ -320,7 +324,7 @@
     'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight',
     'Space', 'ShiftLeft', 'ShiftRight'
   ]);
-  const BUILD_VERSION = configString(CONFIG, 'buildVersion', '2026.12.15.4');
+  const BUILD_VERSION = configString(CONFIG, 'buildVersion', '2026.12.15.5');
   let lastFrame = performance.now();
   const cycleStartedAt = performance.now();
   let fpsAvg = 60;
@@ -393,7 +397,6 @@
     huntDecisionTimer: 0,
     huntDecisionShown: false,
     commandBannerTimer: 0,
-    toastLockTimer: 0,
     fewMoreVoicePlayed: false,
     lastOneVoicePlayed: false,
     lowHealthVoicePlayed: false,
@@ -413,14 +416,14 @@
   };
 
   const PERK_CHOICES = [
-    { id: 'quickReload', name: 'Quick Reload', desc: 'Field-drilled swap. Reload time cut in half.' },
-    { id: 'doubleMag', name: 'Double Stack', desc: 'Doubles magazine capacity for longer pushes.' },
-    { id: 'premiumGrip', name: 'Premium Grip', desc: 'Stabilized handle. Shot recoil is heavily reduced.' },
-    { id: 'hairTrigger', name: 'Hair Trigger', desc: 'Tuned trigger group. Fire cooldown is cut in half.' },
-    { id: 'fleetFeet', name: 'Fleet Feet', desc: 'Move 25% faster across hostile terrain.' },
-    { id: 'rapidRecovery', name: 'Rapid Recovery', desc: 'Bite recovery takes 30 seconds instead of a full minute.' },
-    { id: 'ammoBelt', name: 'Ammo Belt', desc: 'Ammo pickups give 50% more reserve rounds.' },
-    { id: 'blastPack', name: 'Blast Pack', desc: 'C4 explosions reach 25% farther.' }
+    { id: 'quickReload', name: 'Quick Reload', desc: 'Reload in half the time.' },
+    { id: 'doubleMag', name: 'Double Stack', desc: 'Double magazine capacity.' },
+    { id: 'premiumGrip', name: 'Premium Grip', desc: '62% less recoil.' },
+    { id: 'hairTrigger', name: 'Hair Trigger', desc: 'Half the firing cooldown.' },
+    { id: 'fleetFeet', name: 'Fleet Feet', desc: 'Move 25% faster.' },
+    { id: 'rapidRecovery', name: 'Rapid Recovery', desc: 'Recover from bites in 30s.' },
+    { id: 'ammoBelt', name: 'Ammo Belt', desc: '50% more ammo per pickup.' },
+    { id: 'blastPack', name: 'Blast Pack', desc: '25% larger C4 blast radius.' }
   ];
 
   function syncBulletRack(size) {
@@ -504,14 +507,52 @@
     lastOne: 2, postRevival: 2, recovered: 2, ammoCache: 2
   };
 
-  function showToast(message, priority = false, tone = '') {
-    if (!priority && mission.toastLockTimer > 0) return;
-    toast.classList.remove('show', 'toast-ammo', 'toast-health', 'toast-c4', 'toast-perk');
+  function showToast(message) {
     toast.textContent = message;
-    if (tone) toast.classList.add('toast-' + tone);
     toast.classList.add('show');
+    sound('popup');
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => toast.classList.remove('show'), priority ? 3600 : 1900);
+    toastTimer = setTimeout(() => toast.classList.remove('show'), 1900);
+  }
+
+  function showReward(item) {
+    rewardToast.dataset.kind = item.kind;
+    $('rewardIcon').innerHTML = item.art || ZomVoxArt.reward(item.perkId || item.kind);
+    $('rewardLabel').textContent = item.label || '';
+    $('rewardName').textContent = item.amount == null ? item.title : item.title + ' +' + item.amount;
+    $('rewardEffect').textContent = item.detail || '';
+    rewardToast.hidden = false;
+    if (item.perkId) {
+      perkHighlights.set(item.perkId, 8);
+      renderFieldPerks();
+    }
+  }
+
+  function updateRewards(dt) {
+    if (!attempt || !isGameLive() || isMenuOpen() || document.hidden) {
+      if (!rewardToast.hidden) rewardToast.hidden = true;
+      return;
+    }
+    let expired = false;
+    for (const [id, time] of perkHighlights) {
+      if (time > dt) perkHighlights.set(id, time - dt);
+      else {
+        perkHighlights.delete(id);
+        expired = true;
+      }
+    }
+    if (expired) renderFieldPerks();
+    const fraction = rewardQueue.tick(dt);
+    const hidden = fraction === 0;
+    if (rewardToast.hidden !== hidden) rewardToast.hidden = hidden;
+    if (fraction) rewardTime.style.transform = 'scaleX(' + fraction + ')';
+  }
+
+  function resetRewards() {
+    rewardQueue.reset();
+    rewardToast.hidden = true;
+    perkHighlights.clear();
+    renderFieldPerks();
   }
 
   function showCommandBanner(title, body, duration = 4.2) {
@@ -600,7 +641,6 @@
   }
 
   function updateCommandBanner(dt) {
-    mission.toastLockTimer = Math.max(0, mission.toastLockTimer - dt);
     if (!commandBanner || mission.commandBannerTimer <= 0) return;
     mission.commandBannerTimer = Math.max(0, mission.commandBannerTimer - dt);
     if (mission.commandBannerTimer <= 0) commandBanner.classList.remove('show');
@@ -619,13 +659,14 @@
     disableOverlay.classList.remove('show');
   }
 
-  function popMessage(message, cls = '') {
+  function popMessage(message, cls = '', cue = 'popup', gain = 1) {
     if (!popFeed) return;
     const el = document.createElement('div');
     el.className = 'combatPop ' + cls;
     el.textContent = message;
     popFeed.appendChild(el);
-    setTimeout(() => el.remove(), 1150);
+    sound(cue, gain);
+    setTimeout(() => el.remove(), 1000);
   }
 
   function randomKillConfirm(enemy) {
@@ -635,8 +676,7 @@
   }
 
   function triggerRecoveredCelebration() {
-    popMessage('RECOVERED', 'pickup recovered');
-    sound('pickupHealth', .72);
+    popMessage('RECOVERED', 'pickup recovered', 'pickupHealth', .72);
     if (fieldHeader) {
       fieldHeader.classList.remove('recovered');
       void fieldHeader.offsetWidth;
@@ -745,13 +785,14 @@
 
   function renderFieldPerks() {
     if (!perkHud) return;
-    const perks = activePerkNames();
+    const perks = PERK_CHOICES.filter(choice => activePerks[choice.id]);
     perkHud.innerHTML = '';
     perkHud.hidden = perks.length === 0;
     for (const perk of perks) {
       const row = document.createElement('div');
       row.className = 'fieldPerkRow';
-      row.textContent = perk;
+      row.classList.toggle('newPerk', perkHighlights.has(perk.id));
+      row.textContent = perk.name;
       perkHud.appendChild(row);
     }
   }
@@ -767,7 +808,7 @@
     return available[index].id;
   }
 
-  function equipPerk(id) {
+  function equipPerk(id, fromCrate = false) {
     const choice = PERK_CHOICES.find(item => item.id === id);
     if (!choice || activePerks[id]) return false;
     activePerks[id] = true;
@@ -776,9 +817,10 @@
       cancelReload();
       setPlayerMagSize(effectiveMagSize(), true);
     }
-    popMessage(choice.name.toUpperCase(), 'pickup perk small');
-    showToast('Perk equipped: ' + choice.name, false, 'perk');
-    sound('perkEquip');
+    rewardQueue.add('perk', {
+      perkId: id, label: fromCrate ? 'Rare crate · New perk' : 'Perk acquired',
+      title: choice.name, detail: choice.desc
+    });
     trackGameEvent('perk_collected', {
       perk_id: choice.id,
       perk_name: choice.name,
@@ -1087,8 +1129,7 @@
     hordeLevel = next;
     setTimeout(() => {
       if (mission.phase !== PHASE_ZOMBIE_THREAT || deathState.active || worldRebuildState.active || isMenuOpen()) return;
-      popMessage('HORDE PRESSURE +' + next, 'wave');
-      sound('wave');
+      popMessage('HORDE PRESSURE +' + next, 'wave', 'wave');
       nextSpawnTimer = Math.min(nextSpawnTimer, .75);
     }, 500);
   }
@@ -1438,7 +1479,7 @@
     const goal = P.objective({ ...attempt, headshots: player.headshots });
     if (!goal?.done) return;
     attempt.sideAnnounced = true;
-    popMessage(goal.name + ' · +' + P.missionXP + ' XP', 'pickup perk small');
+    rewardQueue.add('mission', { label: 'Side mission · +' + P.missionXP + ' XP', title: goal.name });
   }
 
   function trackUnlock(kind, id) {
@@ -1460,6 +1501,7 @@
 
   function finishAttempt(won, reason) {
     if (!attempt) return;
+    resetRewards();
     const result = H.evaluate({ ...attempt, kills: player.kills, headshots: player.headshots,
       revives: player.deaths, wounded: player.woundRecoveryTimer > 0 }, won);
     attempt = null;
@@ -2867,21 +2909,24 @@
       reward = 'Pickup range doubled for 30s';
     } else if (tier === 2 && availablePerkChoices().length) {
       const id = nextPerkId(box.x, box.z);
-      equipPerk(id);
-      reward = PERK_CHOICES.find(p => p.id === id).name;
+      equipPerk(id, true);
     } else {
       const rounds = tier ? AMMO_PICKUP_ROUNDS : Math.ceil(AMMO_PICKUP_ROUNDS / 2);
       player.reserve += rounds;
       reward = '+' + rounds + ' ammo';
     }
+    if (reward) {
+      rewardQueue.add(tier === 4 ? 'legendary' : 'crate', { label: H.tiers[tier] + ' crate', title: reward });
+    }
     if (box.relic) {
       const name = P.collect(career, attempt, H.roll(currentSeed + 2339));
       saveCareer();
-      popMessage((attempt.newFind ? 'New · ' : '') + name, 'pickup perk');
+      rewardQueue.add('artifact', {
+        label: attempt.newFind ? 'New artifact' : 'Artifact recovered', title: name,
+        art: ZomVoxArt.artifact(attempt.biome, attempt.artifact, true)
+      });
     }
     checkSideMission();
-    showToast(H.tiers[tier] + ' crate · ' + reward, false, ['','ammo','perk','perk','c4'][tier]);
-    sound('pickup', .8, 1 + tier * .06);
     spawnParticles(box.x, box.y + .7, box.z, 12, crateColors[tier]);
   }
 
@@ -3007,7 +3052,7 @@
 
     if (reward !== 'perk') {
       if (!spawnPickupAt(spot.px, spot.py, spot.pz, 'ammo')) return false;
-      popMessage(streak + ' STREAK · AMMO', 'pickup small');
+      rewardQueue.add('streak', { label: streak + ' kill streak', title: 'Ammo dropped' });
       return true;
     }
 
@@ -3023,8 +3068,7 @@
         bob: seededHash(spot.px * 5.1, spot.pz * 9.3) * 10
       });
       spawnParticles(spot.px + .5, spot.py + .7, spot.pz + .5, 14, 43);
-      popMessage(streak + ' KILL STREAK C4', 'pickup c4 small');
-      showToast('All perks equipped. C4 dropped instead.', false, 'c4');
+      rewardQueue.add('streak', { label: streak + ' kill streak', title: 'C4 dropped', detail: 'All perks equipped.' });
       return true;
     }
 
@@ -3039,8 +3083,7 @@
       bob: seededHash(spot.px * 5.1, spot.pz * 9.3) * 10
     });
     spawnParticles(spot.px + .5, spot.py + .7, spot.pz + .5, 18, 42);
-    popMessage(streak + ' KILL STREAK', 'pickup perk small');
-    showToast('Kill streak perk dropped.', false, 'perk');
+    rewardQueue.add('streak', { label: streak + ' kill streak', title: 'Perk dropped' });
     return true;
   }
 
@@ -4581,7 +4624,7 @@
     if (outside) {
       showRadioComms('extractionRevive', 3.8);
     } else if (mission.phase !== PHASE_EXFIL) {
-      showToast('Revived at the drop zone.');
+      popMessage('REVIVED AT DROP ZONE', 'pickup small');
       showRadioCommsLater('postRevival', 4.2, 1500);
     }
     requestPointerLockAfterUi();
@@ -4817,19 +4860,13 @@
     checkSideMission();
     pulseHitMarker('kill');
     spawnKillBurst(enemy.x, enemy.y + 1.1, enemy.z, enemy.big);
-    if (options.source === 'c4') {
-      popMessage('C4 BLAST', 'combo small');
-    } else if (options.source === 'barrel') {
-      popMessage('TOXIC BLAST', 'combo small');
-    } else if (options.headshot) {
-      popMessage('HEADSHOT KILL', 'head');
-    } else {
-      popMessage(randomKillConfirm(enemy), 'kill');
+    // Blast kills share a single confirmation when the batch is complete.
+    const longRange = dist >= LONG_RANGE_KILL_DIST;
+    if (options.source !== 'c4' && options.source !== 'barrel') {
+      const label = options.headshot ? 'HEADSHOT KILL' : randomKillConfirm(enemy);
+      popMessage(label + (longRange ? ' · LONG RANGE' : ''), options.headshot ? 'head' : 'kill', 'kill');
     }
-    if (dist >= LONG_RANGE_KILL_DIST) {
-      popMessage('LONG RANGE', 'range small');
-      maybeVoiceLongRangeKill(dist);
-    }
+    if (longRange) maybeVoiceLongRangeKill(dist);
     const streak = player.lifeKills;
     player.lifeBestCombo = Math.max(player.lifeBestCombo, streak);
     if (!analyticsState.firstKill) {
@@ -4856,7 +4893,6 @@
     }
     lastKillTime = performance.now() / 1000;
     killComboCount = streak;
-    sound('kill');
     maybeVoiceFewMore();
     checkHordeLevel();
     if (!rewarded) spawnEnemyDrop(enemy);
@@ -4866,12 +4902,12 @@
   function shoot() {
     if (deathState.active || extractionState.active || mission.huntDecisionActive) return;
     if (!gunUnlocked()) {
-      showToast('Weapon unavailable.');
+      popMessage('WEAPON UNAVAILABLE', 'small');
       return;
     }
     if (player.reloading) return;
     if (player.shotCooldown > 0) return;
-    if (player.mag <= 0) { showToast('Empty. Reload.'); sound('empty'); startReload(); return; }
+    if (player.mag <= 0) { popMessage('EMPTY · RELOAD', 'small', 'empty'); startReload(); return; }
     if (!analyticsState.firstShot) {
       analyticsState.firstShot = true;
       trackGameEvent('first_shot', {
@@ -4986,13 +5022,11 @@
   function placeC4() {
     if (deathState.active || worldRebuildState.active || extractionState.active || mission.huntDecisionActive || mission.insertionActive || isBriefingOpen() || isUpgradeOpen()) return;
     if (!gunUnlocked()) {
-      showToast('C4 locked until combat starts.');
-      sound('empty');
+      popMessage('C4 LOCKED UNTIL COMBAT', 'small', 'empty');
       return;
     }
     if (player.c4 <= 0) {
-      showToast('No C4 equipped.');
-      sound('empty');
+      popMessage('NO C4 EQUIPPED', 'small', 'empty');
       return;
     }
     const forward = [Math.sin(player.yaw), Math.cos(player.yaw)];
@@ -5008,9 +5042,7 @@
       armed: 999,
       phase: Math.random() * Math.PI * 2
     });
-    showToast('C4 tossed. Lure infected into it.');
-    popMessage('C4 TOSSED', 'pickup small');
-    sound('pickupAmmo');
+    popMessage('C4 TOSSED', 'pickup small', 'pickupAmmo');
     trackGameEvent('c4_deployed', {
       c4_remaining: player.c4
     });
@@ -5048,9 +5080,8 @@
       infected_cleared: killed
     });
     if (killed) {
-      if (killed >= 2) popMessage('BLAST x' + killed, 'combo');
+      popMessage('C4 BLAST ×' + killed, 'combo', 'kill');
       if (killed >= 4) showRadioComms('c4Combo', 3.8);
-      showToast('C4 blast cleared ' + killed + ' infected.');
       checkMissionCompletion();
     }
     enemies = enemies.filter(e => {
@@ -5092,8 +5123,7 @@
     shakeScreen();
     sound('explosion');
     if (killed) {
-      if (killed >= 2) popMessage('TOXIC x' + killed, 'combo');
-      showToast('Toxic barrel cleared ' + killed + ' infected.', false, 'c4');
+      popMessage('TOXIC BLAST ×' + killed, 'combo', 'kill');
       checkMissionCompletion();
     }
     enemies = enemies.filter(e => {
@@ -5194,16 +5224,12 @@
           const healed = Math.min(p.amount, STARTING_HEALTH - player.health);
           player.health += healed;
           p.collected = true;
-          showToast('Health +' + Math.round(healed), false, 'health');
-          popMessage('+' + Math.round(healed) + ' HEALTH', 'pickup health');
-          sound('pickupHealth');
+          rewardQueue.add('health', { title: 'Health', amount: Math.round(healed) });
           spawnParticles(p.x, p.y + .3, p.z, 10, 17);
         } else if (p.kind === 'c4') {
           player.c4 += p.amount;
           p.collected = true;
-          showToast('C4 +' + p.amount, false, 'c4');
-          popMessage('+' + p.amount + ' C4', 'pickup c4');
-          sound('pickupC4');
+          rewardQueue.add('c4', { title: 'C4', amount: p.amount });
           spawnParticles(p.x, p.y + .2, p.z, 10, 24);
           trackGameEvent('pickup_collected', {
             pickup_type: 'c4',
@@ -5217,15 +5243,13 @@
             equipPerk(perkId);
             spawnParticles(p.x, p.y + .28, p.z, 14, 42);
           } else {
-            showToast('All perks already equipped.', false, 'perk');
+            rewardQueue.add('notice', { title: 'All perks equipped' });
           }
         } else {
           const ammoAmount = currentAmmoPickupAmount(p.amount);
           player.reserve += ammoAmount;
           p.collected = true;
-          showToast('Ammo +' + ammoAmount, false, 'ammo');
-          popMessage('+' + ammoAmount + ' AMMO PICKUP', 'pickup ammo');
-          sound('pickupAmmo');
+          rewardQueue.add('ammo', { title: 'Ammo', amount: ammoAmount });
           trackGameEvent('pickup_collected', {
             pickup_type: 'ammo',
             amount: ammoAmount,
@@ -6031,11 +6055,13 @@ function currentWaterIsDangerous() {
     fpsAvg = fpsAvg * 0.92 + (1 / dt) * 0.08;
     frameCounter++;
     update(dt);
+    updateRewards(dt);
     render(now / 1000);
     requestAnimationFrame(loop);
   }
 
   function generateWorld(seed) {
+    resetRewards();
     clearMovementInput();
     const activeQuickBiome = normalizeBiome(mission.quickBiome);
     const activeQuickGoal = Math.max(0, Math.floor(mission.quickGoal || 0));
@@ -6088,7 +6114,6 @@ function currentWaterIsDangerous() {
     mission.huntDecisionTimer = 0;
     mission.huntDecisionShown = false;
     mission.commandBannerTimer = 0;
-    mission.toastLockTimer = 0;
     mission.fewMoreVoicePlayed = false;
     mission.lastOneVoicePlayed = false;
     mission.lowHealthVoicePlayed = false;

@@ -101,6 +101,27 @@
       case 'pickupC4':
         voice = arpVoice([172, 740, 980], level, { spacing: 0.07, peak: 0.23, decay: 0.09, endScale: 0.82 });
         break;
+      case 'popup':
+      case 'streakReward':
+      case 'crateReward':
+      case 'artifactFound':
+      case 'missionReward':
+      case 'legendaryReward': {
+        const notes = {
+          popup: [810],
+          streakReward: [392, 523, 784],
+          crateReward: [330, 494, 659],
+          artifactFound: [659, 988, 1319, 1175],
+          missionReward: [523, 659, 784, 1047],
+          legendaryReward: [392, 494, 587, 784, 988, 1175, 1568]
+        }[name];
+        voice = arpVoice(notes, level, {
+          spacing: .072, peak: notes.length === 1 ? .09 : .19,
+          decay: notes.length === 1 ? .05 : .135, send: .055
+        });
+        bus = 'ui'; routeOptions = {};
+        break;
+      }
       case 'perkEquip':
         voice = arpVoice([560, 880, 1320, 1680], level, { spacing: 0.06, peak: 0.21, decay: 0.12, endScale: 1.12, send: 0.06 });
         bus = 'ui'; routeOptions = {};
