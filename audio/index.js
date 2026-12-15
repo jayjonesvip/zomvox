@@ -180,7 +180,7 @@
     const source = ctx.createBufferSource();
     source.buffer = CommandRadio.render(ctx, score, audioBuffers.get('commandRadio'));
     const start = ctx.currentTime + .01;
-    const route = routeVoice({ node: source, end: start + score.duration }, 'voice', { routeGain: .72 });
+    const route = routeVoice({ node: source, end: start + score.duration }, 'voice', { routeGain: .64 });
     const handle = {
       elapsed: () => ctx.currentTime - start - Math.min(.12,ctx.outputLatency || 0),
       stop() {
