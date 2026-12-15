@@ -60,7 +60,7 @@ ZomVox is listed on [IGDB](https://www.igdb.com/) and [DEAD.ARMY](https://dead.a
 - Player movement is clamped inside the generated world.
 - Targeted mesh rebuilding for world updates, pickups, C4, and enemy effects.
 - One-button Frontier Hunt loop with a shuffled cycle of all seven biomes and a random infected target from 20 to 30 kills.
-- Mission Command uses the low radio voice. Each syllable in the radio caption drives one sound and one mouth movement. The optional task stays on screen as a written reminder. Turning Sound off keeps the captions and lip animation. A higher-priority transmission cuts off the previous one.
+- Mission Command uses the low radio voice. Each situation cycles through its own shuffled lines before repeating. The game remembers that rotation on this device when local storage is available. Each syllable in the radio caption drives one sound and one mouth movement. The optional task stays on screen as a written reminder. Turning Sound off keeps the captions and lip animation. A higher-priority transmission cuts off the previous one.
 - During the drop, look up to see the parachute. Mission Command announces the island and infected target, then explains where to extract and how long to hold. The optional task stays visible through both transmissions. Reduced motion disables canopy sway.
 - Extraction finale at the insertion point. Follow the cyan beacon and hold the uplink for eight seconds under pressure. The beacon, perimeter, reticle ring and timer turn green during the hold. Leaving range restores cyan and pauses the uplink. Once extraction opens, going down anywhere resets the hold. Revives target reachable dry ground 15 blocks from the beacon, facing it. Return and hold for the full duration. Before extraction, revives still use the original drop point.
 - The HUD tracks infected remaining and seconds until bite recovery. An amber chevron near the reticle points to the closest flanking infected within ten blocks and turns red inside four blocks.
@@ -243,7 +243,7 @@ Common tuning options live in `config.js` under `window.ZOMVOX_CONFIG`. Edit tha
 
 ```js
 window.ZOMVOX_CONFIG = {
-  buildVersion: '2026.12.15.8',
+  buildVersion: '2026.12.15.9',
   initialSeed: 729641,
 
   environment: {
