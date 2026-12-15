@@ -16,12 +16,28 @@ function createSkinCollection(rank) {
     { id: 'gold', name: 'Gold', task: 'Earn S grades', target: 25, count: r => r.sGrades,
       colors: ['#68411e','#ffdc67','#ffc22d','#fff1a0','#ffdf54'], edge: '#f79510' },
     { id: 'infected', name: 'Infected', task: 'Eliminate infected', target: 5000, count: r => r.kills,
-      colors: ['#482333','#c2394b','#943442','#91df36','#caff38'], edge: '#84be09' }
+      colors: ['#482333','#c2394b','#943442','#91df36','#caff38'], edge: '#84be09' },
+    { id: 'pulse', name: 'Neon Pulse', gift: true, target: 1, count: r => Number(r.neonPulse === true),
+      colors: ['#1d183c','#a79fff','#52369c','#34efd8','#ff54ac'], edge: '#e60967' }
   ];
   const get = id => list.find(s => s.id === id) || list[0];
   const owned = (record, skin) => skin.count(record) >= skin.target;
   const collected = record => list.filter(skin => owned(record, skin));
+  const visible = record => list.filter(skin => !skin.gift || owned(record, skin));
   const selected = (record, id) => owned(record, get(id)) ? get(id) : list[0];
+
+  // Keep the shareable URL out of the public build. This is a reusable
+  // cosmetic gift saved in the player's browser.
+  async function redeemGift(record, hash) {
+    if (!/^#gift=[a-f0-9]{24}$/.test(hash) || !globalThis.crypto?.subtle) return null;
+    const bytes = new TextEncoder().encode(hash.slice(6));
+    const digest = await crypto.subtle.digest('SHA-256', bytes);
+    const hex = Array.from(new Uint8Array(digest), n => n.toString(16).padStart(2, '0')).join('');
+    if (hex !== '96e1083cc1ae76c38509afaa73f394d32d4287f8294e250b3d47e55d81dc21b4') return null;
+    const fresh = !record.neonPulse;
+    record.neonPulse = true;
+    return { skin: get('pulse'), fresh };
+  }
 
   function icon(skin) {
     const [dark, trim, panel, stripe, glow] = skin.colors;
@@ -37,7 +53,7 @@ function createSkinCollection(rank) {
     </svg>`;
   }
 
-  return { list, get, owned, collected, selected, icon };
+  return { list, get, owned, collected, visible, selected, icon, redeemGift };
 }
 
 if (typeof module !== 'undefined') module.exports = createSkinCollection;

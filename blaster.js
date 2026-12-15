@@ -74,7 +74,15 @@ window.createVoxelBlaster = function createVoxelBlaster(gl, { createProgram, pus
         else if (uStyle < 3.5) paint *= 1.0 - .63 * step(4.,mod(cell.x+cell.y,6.));
         else if (uStyle < 4.5) paint += vec3(.11,.045,.21) * step(.76,noise);
         else if (uStyle < 5.5) paint += vec3(.22,.19,.11) * step(6.,mod(cell.x+cell.y,8.));
-        else paint = mix(paint, vec3(.5,.86,.1), step(.84,noise));
+        else if (uStyle < 6.5) paint = mix(paint, vec3(.5,.86,.1), step(.84,noise));
+        else {
+          // Neon Pulse has a stepped neon waveform on the purple panels.
+          float wave = 3.0 + abs(mod(cell.x * 2.0, 10.0) - 5.0);
+          float band = abs(cell.y - wave);
+          paint *= .78 + .22 * step(1.0, mod(cell.y, 2.0));
+          if (band < 1.5) paint = mix(vec3(.91,.06,.54), vec3(1.,.52,.76), step(band,.5));
+          if (cell.y == 1.0) paint = vec3(.15,.92,.86);
+        }
       }
       gl_FragColor = vec4(paint + rim * 0.085, 1.0);
     }
@@ -104,7 +112,7 @@ window.createVoxelBlaster = function createVoxelBlaster(gl, { createProgram, pus
     return { colors, edge: new Float32Array(rgb(skin.edge)) };
   });
   // Material patterns are independent of the order of tiles in the collection.
-  const patterns = { graphite: -1, frontier: 0, arctic: 1, rust: 2, toxic: 3, obsidian: 4, gold: 5, infected: 6 };
+  const patterns = { graphite: -1, frontier: 0, arctic: 1, rust: 2, toxic: 3, obsidian: 4, gold: 5, infected: 6, pulse: 7 };
   function setFinish(skin) {
     const index = ZomVoxHunts.skins.list.indexOf(skin);
     gl.useProgram(program);

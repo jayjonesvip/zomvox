@@ -42,7 +42,8 @@ function createSkinUI({ dialog, stage, canvas, blaster, record, save, sound, rel
     sound('reloadStart');
   };
 
-  function inspect(skin) {
+  function inspect(skin, gift = null) {
+    $('skinTitle').textContent = gift?.fresh ? 'Skin unlocked!' : 'Blaster skins';
     if (skin !== selected) stopPreview();
     selected = skin;
     blaster.setFinish(skin);
@@ -60,6 +61,10 @@ function createSkinUI({ dialog, stage, canvas, blaster, record, save, sound, rel
     $('skinGoal').textContent = !owned
       ? skin.task + ' · ' + count.toLocaleString() + ' / ' + skin.target.toLocaleString()
       : equipped ? (saved ? 'Equipped for all hunts' : 'Equipped for this session') : 'In your collection';
+    if (gift) {
+      $('skinGoal').textContent = !saved ? 'Gift · This session only'
+        : gift.fresh ? 'Gift added to your collection' : equipped ? 'Gift already equipped' : 'Already in your collection';
+    }
     const progress = $('skinProgress');
     progress.hidden = owned;
     if (!owned) {
@@ -81,8 +86,14 @@ function createSkinUI({ dialog, stage, canvas, blaster, record, save, sound, rel
 
   home.onclick = () => {
     sound('confirm');
+    openCollection();
+  };
+
+  function openCollection(gift = null) {
+    const visible = skins.visible(record);
+    gallery.classList.toggle('withGift', !!record.neonPulse);
     gallery.replaceChildren();
-    for (const skin of skins.list) {
+    for (const skin of visible) {
       const tile = document.createElement('button');
       tile.type = 'button';
       tile.dataset.id = skin.id;
@@ -94,16 +105,18 @@ function createSkinUI({ dialog, stage, canvas, blaster, record, save, sound, rel
       tile.onclick = () => { sound('confirm', .4); inspect(skin); };
       gallery.append(tile);
     }
-    $('skinTotal').textContent = skins.collected(record).length + ' / ' + skins.list.length + ' collected';
+    $('skinTotal').textContent = skins.collected(record).length + ' / ' + visible.length + ' collected';
     yaw = 1.02;
     pitch = .26;
     lastTime = 0;
     rotate(!reducedMotion.matches);
-    inspect(skins.selected(record, record.skin));
+    inspect(gift?.skin || skins.selected(record, record.skin), gift);
     // Reuse the game's WebGL context. The modal owns it only while the menu is open.
-    stage.prepend(canvas);
-    dialog.showModal();
-  };
+    if (!dialog.open) {
+      stage.prepend(canvas);
+      dialog.showModal();
+    }
+  }
   $('skinClose').onclick = () => dialog.close();
   dialog.onclick = e => {
     if (e.target !== dialog) return;
@@ -147,6 +160,10 @@ function createSkinUI({ dialog, stage, canvas, blaster, record, save, sound, rel
   refresh();
   return {
     refresh,
+    showGift(gift, persisted) {
+      saved = persisted;
+      openCollection(gift);
+    },
     preview(time) {
       if (spinning && lastTime) yaw += Math.min(.06, time - lastTime) * .43;
       lastTime = time;
