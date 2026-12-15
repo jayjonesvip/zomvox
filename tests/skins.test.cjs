@@ -85,3 +85,21 @@ test('returning survivors keep eligible equipped finishes and Frontier access', 
     assert.equal(skins.owned(record,skins.get('frontier')),true);
   }
 });
+
+test('each equipped finish has a distinct readable glow shared with its icon', () => {
+  const channels = hex => hex.slice(1).match(/../g).map(c => parseInt(c, 16));
+  const intensity = hex => channels(hex).reduce((sum, n, i) => sum + n * [.2126,.7152,.0722][i], 0);
+  const glows = new Set();
+  for (const skin of skins.list) {
+    const glow = skin.colors[4];
+    assert.match(glow, /^#[0-9a-f]{6}$/i);
+    assert.match(skin.edge, /^#[0-9a-f]{6}$/i);
+    assert.ok(skins.icon(skin).includes('fill="' + glow + '"'));
+    assert.ok(intensity(glow) > intensity(skin.edge), skin.id);
+    if (skin.id === 'graphite') {
+      for (const color of [glow, skin.edge]) assert.equal(new Set(channels(color)).size, 1);
+    }
+    glows.add(glow);
+  }
+  assert.equal(glows.size, skins.list.length);
+});

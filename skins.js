@@ -2,21 +2,21 @@
 function createSkinCollection(rank) {
   const list = [
     { id: 'graphite', name: 'Graphite', task: 'Original issue', target: 0, count: () => 0,
-      colors: ['#494949','#939393','#bdbdbd','#777777','#ffffff'] },
+      colors: ['#494949','#939393','#bdbdbd','#777777','#ffffff'], edge: '#858585' },
     { id: 'frontier', name: 'Frontier', task: 'Extract once', target: 1, count: r => r.wins,
-      colors: ['#303d4a','#738a99','#f5f7e3','#ff6e0d','#1ffae3'] },
+      colors: ['#303d4a','#738a99','#f5f7e3','#ff6e0d','#1ffae3'], edge: '#00a6ac' },
     { id: 'arctic', name: 'Arctic White', task: 'Extract from Tundra', target: 10, count: r => r.islands.tundra.wins,
-      colors: ['#527697','#adcce2','#f9fdff','#73c5ff','#7eeaff'] },
+      colors: ['#527697','#adcce2','#f9fdff','#73c5ff','#85daff'], edge: '#327bff' },
     { id: 'rust', name: 'Desert Rust', task: 'Extract from Dustfield', target: 10, count: r => r.islands.dustfield.wins,
-      colors: ['#754136','#c37c50','#eaab6a','#d34b1e','#ffd060'] },
+      colors: ['#754136','#c37c50','#eaab6a','#d34b1e','#ffae42'], edge: '#ff541a' },
     { id: 'toxic', name: 'Toxic Green', task: 'Destroy toxic barrels', target: 50, count: r => r.barrels,
-      colors: ['#304239','#92aa38','#b3ed27','#ffc02c','#80ff33'] },
+      colors: ['#304239','#92aa38','#b3ed27','#ffc02c','#71ff42'], edge: '#00bf46' },
     { id: 'obsidian', name: 'Obsidian', task: 'Reach level 20', target: 20, count: r => rank(r.xp).level,
-      colors: ['#2c2442','#7455aa','#483263','#bc74ff','#f495ff'] },
+      colors: ['#2c2442','#7455aa','#483263','#bc74ff','#df8aff'], edge: '#9136ff' },
     { id: 'gold', name: 'Gold', task: 'Earn S grades', target: 25, count: r => r.sGrades,
-      colors: ['#68411e','#ffdc67','#ffc22d','#fff1a0','#fff6b6'] },
+      colors: ['#68411e','#ffdc67','#ffc22d','#fff1a0','#ffdf54'], edge: '#f79510' },
     { id: 'infected', name: 'Infected', task: 'Eliminate infected', target: 5000, count: r => r.kills,
-      colors: ['#482333','#c2394b','#943442','#91df36','#baff4d'] }
+      colors: ['#482333','#c2394b','#943442','#91df36','#caff38'], edge: '#84be09' }
   ];
   const get = id => list.find(s => s.id === id) || list[0];
   const owned = (record, skin) => skin.count(record) >= skin.target;

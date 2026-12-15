@@ -319,7 +319,7 @@
     'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight',
     'Space', 'ShiftLeft', 'ShiftRight'
   ]);
-  const BUILD_VERSION = configString(CONFIG, 'buildVersion', '2026.12.14.20');
+  const BUILD_VERSION = configString(CONFIG, 'buildVersion', '2026.12.14.21');
   let lastFrame = performance.now();
   const cycleStartedAt = performance.now();
   let fpsAvg = 60;
@@ -938,7 +938,6 @@
     particle.style.setProperty('--spin', (options.spin || 0).toFixed(1) + 'deg');
     particle.style.setProperty('--spinEnd', (options.spinEnd || 0).toFixed(1) + 'deg');
     particle.style.setProperty('--color', options.color);
-    if (options.halo) particle.style.setProperty('--halo', options.halo);
     if (options.glow) particle.style.setProperty('--glow', options.glow.toFixed(1) + 'px');
     muzzleFx.appendChild(particle);
     particle.addEventListener('animationend', () => particle.remove(), { once: true });
@@ -954,7 +953,7 @@
     const fanSpread = [.62, 1.05, 1.35, .78][burstType];
     const rangeBoost = [1.0, 1.34, .82, 1.12][burstType];
     const { x: muzzleX, y: muzzleY } = blaster.tip;
-    const flashColors = ['#fff7b0', '#ffe15a', '#ffb236', '#ff7a21'];
+    const flashColors = ['#fff', 'var(--energy)', 'var(--energy)', 'var(--energy-edge)'];
     const flashCount = 10 + Math.floor(Math.random() * 8);
     for (let i = 0; i < flashCount; i++) {
       const isCore = i < 2 && burstType !== 2;
@@ -973,7 +972,6 @@
         spin: rand(-10, 10),
         spinEnd: rand(-55, 55),
         color: flashColors[Math.floor(Math.random() * flashColors.length)],
-        halo: 'rgba(255,188,38,.5)',
         glow: isCore ? rand(18, 34) : rand(8, 24)
       });
     }

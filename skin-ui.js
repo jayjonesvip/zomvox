@@ -13,6 +13,13 @@ function createSkinUI({ dialog, stage, canvas, blaster, record, save, sound }) {
   function refresh() {
     const skin = skins.selected(record, record.skin);
     $('skinIcon').innerHTML = skins.icon(skin);
+    // Browsing a locked finish only changes the preview model.
+    const hud = document.documentElement.style;
+    const glow = skin.colors[4];
+    hud.setProperty('--energy', glow);
+    hud.setProperty('--energy-edge', skin.edge);
+    hud.setProperty('--energy-halo', glow + '80');
+    hud.setProperty('--energy-fade', skin.edge + '38');
     home.setAttribute('aria-label', 'Skins · ' + skin.name + ' equipped');
     blaster.setFinish(skin);
   }
