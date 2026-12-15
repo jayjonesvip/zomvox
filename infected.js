@@ -1,7 +1,87 @@
+// A cycle covers both steps. Stride is measured in unscaled model units.
+// Stance is the fraction of a cycle each boot spends on the ground.
+const infectedGaits = {
+  normal:  {stride:1.43, stance:.46, lift:.115, drag:.49, shift:.053, dip:.047, lean:.048, arms:.41},
+  speedy:  {stride:1.96, stance:.31, lift:.203, drag:.94, shift:.027, dip:.064, lean:.108, arms:.82},
+  brute:   {stride:1.25, stance:.53, lift:.132, drag:.85, shift:.076, dip:.069, lean:.059, arms:.36},
+  spitter: {stride:1.39, stance:.45, lift:.106, drag:.64, shift:.061, dip:.037, lean:.086, arms:.29},
+  grey:    {stride:1.23, stance:.54, lift:.085, drag:.66, shift:.039, dip:.03,  lean:.024, arms:.24}
+};
+
+// Observe the displacement after steering, surface speed and collisions.
+// The walk clock never advances during a blocked move or an attack pause.
+function advanceInfectedWalk(e,dx,dz,dt) {
+  const distance = Math.hypot(dx,dz);
+  if (distance < .00001) return;
+  const gait = infectedGaits[e.variant.kind];
+  const c = Math.cos(e.face), s = Math.sin(e.face);
+  const forward = (dx*s-dz*c)/distance;
+  const lateral = (dx*c+dz*s)/distance;
+  const blend = e.moveBlend > .02 ? 1-Math.exp(-dt*18) : 1;
+  e.walkForward = (e.walkForward ?? forward)*(1-blend) + forward*blend;
+  e.walkSide = (e.walkSide ?? lateral)*(1-blend) + lateral*blend;
+  e.walkCycle = ((e.walkCycle ?? e.blinkSeed ?? 0) + distance/(gait.stride*e.variant.scale)) % 1;
+}
+
+function infectedWalk(kind,cycle,motion,seed,forward=1,lateral=0) {
+  const gait = infectedGaits[kind];
+  const angle = (cycle-gait.stance*.5)*Math.PI*2;
+  const weight = Math.cos(angle)*motion;
+  const swing = Math.sin(angle)*motion;
+  const limp = seed < .5 ? -1 : 1;
+  const dip = gait.dip*motion*(.5-.5*Math.cos(2*angle-.52));
+  const shift = -gait.shift*weight;
+  const rise = gait.dip*.45*motion - dip + .022*(1-gait.drag)*limp*weight;
+  const lean = -gait.lean*motion + .021*swing;
+  const arm = gait.arms*swing*forward + limp*motion*(1-gait.drag)*.15;
+  function step(side) {
+    const phase = (cycle + (side>0 ? .5 : 0)) % 1;
+    const t = Math.max(0,(phase-gait.stance)/(1-gait.stance));
+    // Constant backward travel cancels world motion in stance. During
+    // recovery ease the foot forward and let the toe trail the knee.
+    const travel = gait.stride*motion*(phase-gait.stance*.5 - t*t*(3-2*t));
+    const arc = Math.sin(t*Math.PI);
+    const lift = gait.lift*arc*arc*motion*(side===limp ? gait.drag : 1);
+    return {x:side*.15-travel*lateral, z:travel*forward, lift,
+      pitch:lift*(t-.64)*4.4*forward};
+  }
+  return {shift,rise,lean,arm,step};
+}
+
+// Two hinged leg segments meet at a forward-facing knee. Boots have
+// their own ankle pitch so the sole stays flat during ground contact.
+function infectedLeg(box,side,walk,cloth,near,mid) {
+  const hipX = side*.15+walk.shift, hipY = .565+walk.rise;
+  const foot = walk.step(side);
+  const ankle = .09+foot.lift;
+  const dy = hipY-ankle, dz = foot.z;
+  const length = Math.hypot(dy,dz);
+  const kneeX = (hipX+foot.x)*.5;
+  if (!mid) {
+    // Keep the cheaper distant silhouette clear of the floor when tilted.
+    const pitch = Math.atan2(-dz,dy);
+    const reach = length + (.09-.145*Math.abs(Math.sin(pitch)))/Math.cos(pitch);
+    box(kneeX,hipY-reach,0,.255,reach+.04,.29,99,pitch,hipY,0);
+    return;
+  }
+  // Soften the extension limit to avoid snapping the knee straight.
+  const slack = .27*.27-length*length*.25;
+  const bend = Math.sqrt(.5*(slack+Math.sqrt(slack*slack+.000052)));
+  const ky = (hipY+ankle)*.5 - dz*bend/length;
+  const kz = dz*.5 - dy*bend/length;
+  const thigh = Math.atan2(-kz,hipY-ky), shin = Math.atan2(kz-dz,ky-ankle);
+  const upper = Math.hypot(hipY-ky,kz), lower = Math.hypot(ky-ankle,kz-dz);
+  const shinX = (kneeX+foot.x)*.5;
+  box((hipX+kneeX)*.5,hipY-upper-.03,0,.255,upper+.078,.268,99,thigh,hipY,0);
+  box(shinX,ky-lower+.01,kz,.228,lower+.028,.213,99,shin,ky,kz);
+  if (near) box(shinX,ky-.105,kz-.108,.19,.105,.036,side===1?98:cloth,shin,ky,kz);
+  box(foot.x,foot.lift,dz-.046,.27,.16,.39,27,foot.pitch,ankle,dz);
+}
+
 // Visual parts only. All dimensions below are local to the existing two-block
 // rig. Movement, attack timing and collision live in the simulation.
-function drawInfected(box, pose) {
-  const { kind, skin, eye, seed, distance, swing, left, right, bend, warning,
+function drawInfected(part, pose) {
+  const { kind, skin, eye, seed, distance, left, right, bend, warning,
     winding, attack, mouthOpen, time } = pose;
   const brute = kind === 'brute', grey = kind === 'grey', runner = kind === 'speedy';
   const toxic = kind === 'spitter';
@@ -12,15 +92,19 @@ function drawInfected(box, pose) {
   const shoulders = brute ? .56 : .44;
   const sides = [-1,1];
 
-  // Split sleeves, forearms and fingers follow the existing shoulder/elbow arcs.
+  const walk = infectedWalk(kind,pose.cycle ?? seed,pose.motion ?? 0,seed,pose.forward,pose.lateral);
+  // Follow the pelvis and pitch the upper body about the belt. Move the
+  // pivot of each existing joint as well as the geometry attached to it.
+  const c = Math.cos(walk.lean), s = Math.sin(walk.lean);
+  function box(x,y,z,w,h,d,material,pitch=0,py=y,pz=z) {
+    const dy = walk.rise + (py-.55)*(c-1) - pz*s;
+    const dz = (py-.55)*s + pz*(c-1);
+    part(x+walk.shift,y+dy,z+dz,w,h,d,material,pitch+walk.lean,py+dy,pz+dz);
+  }
+
   for (const side of sides) {
-    const leg = side*swing;
-    box(side*.15, .04, 0, .255,.54,.285, dark, leg,.53,0);
-    if (mid) {
-      box(side*.15, 0,-.046, .27,.16,.39, 27, leg,.53,0);
-      if (near) box(side*.15, .21,-.14, .19,.12,.04, side === 1 ? 98 : cloth, leg,.53,0);
-    }
-    const pitch = (side < 0 ? left : right) + side*.16*attack;
+    infectedLeg(part,side,walk,cloth,near,mid);
+    const pitch = (side < 0 ? left : right) + side*.16*attack - side*walk.arm*(pose.armSwing ?? 1);
     const armX = side * shoulders;
     const width = brute ? .29 : .214;
     box(armX,.71,-.02,width,.50,width,cloth,pitch,1.18,-.02);
@@ -61,7 +145,9 @@ function drawInfected(box, pose) {
   // A hinged jaw, asymmetric brow and layered sockets keep the face readable
   // while the arms rise. The original eye colors still signal windups.
   const lean = .09*warning - .18*attack - (runner ? .12 : 0);
-  const head = (x,y,z,w,h,d,m) => box(x,y,z+lean,w,h,d,m);
+  // A smaller counter-motion keeps the eyes tracking the player.
+  const head = (x,y,z,w,h,d,m) =>
+    box(x-walk.shift*.42,y,z+lean,w,h,d,m,-walk.lean*.7,1.31,lean);
   head(0,1.295,0,.814,.7,.684,skin);
   const jaw = mouthOpen ? .18 + .012*Math.sin(time*18) : .087;
   head(0,1.49-jaw,-.357,.46,jaw,.064,39);
@@ -158,4 +244,6 @@ function drawInfected(box, pose) {
     }
   }
 }
-if (typeof module !== 'undefined') module.exports = drawInfected;
+if (typeof module !== 'undefined') {
+  module.exports = Object.assign(drawInfected,{advanceInfectedWalk,infectedWalk,infectedGaits});
+}

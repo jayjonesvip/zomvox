@@ -14,7 +14,7 @@ The game runs directly in the browser with WebGL. There is no build step, packag
 
 The sky uses a single procedural cloud texture and each island's own palette. Weather changes the cloud cover and sunlight. Tundra has an aurora after dark. The original world cells and day cycle are preserved.
 
-The infected renderer uses the existing movement and attack poses. Small details drop out with distance. The lobby and splash use portrait and landscape captures of Forest Island with the HUD hidden.
+Infected strides follow distance traveled. Nearby knees bend and boots plant during each step. Runners lift their feet higher, brutes shift their weight and shamblers drag a foot. Distant figures use a simpler silhouette. The walk animation leaves navigation, hitboxes and attack timing unchanged. The lobby and splash use portrait and landscape captures of Forest Island with the HUD hidden.
 
 ## Island details
 
@@ -198,7 +198,7 @@ Common tuning options live in `config.js` under `window.ZOMVOX_CONFIG`. Edit tha
 
 ```js
 window.ZOMVOX_CONFIG = {
-  buildVersion: '2026.12.14.13',
+  buildVersion: '2026.12.14.14',
   initialSeed: 729641,
 
   environment: {

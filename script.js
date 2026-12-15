@@ -317,7 +317,7 @@
     'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight',
     'Space', 'ShiftLeft', 'ShiftRight'
   ]);
-  const BUILD_VERSION = configString(CONFIG, 'buildVersion', '2026.12.14.13');
+  const BUILD_VERSION = configString(CONFIG, 'buildVersion', '2026.12.14.14');
   const COMMS_DROP_IN = configString(COMMS_CONFIG, 'dropIn', 'Clear {zombieTotal} infected on {islandName}, then return to the drop zone.');
   const COMMS_EXFIL = configString(COMMS_CONFIG, 'extraction', 'Follow the beacon. Hold the drop zone for {extractionSeconds} seconds.');
   const COMMS_HUNT_COMPLETE = configString(COMMS_CONFIG, 'huntComplete', 'Extraction confirmed. Ready for the next island?');
@@ -3852,7 +3852,7 @@
       attackPose: 0,
       retreat: 0,
       moveBlend: 0,
-      phase: seededHash(p.x, p.z) * 10,
+      walkCycle: seededHash(p.x, p.z),
       blinkSeed: seededHash(p.x * 3.7 + 18, p.z * 5.9 - 22),
       mouthOpenTimer: 0,
       big: variant.kind === 'brute',
@@ -4133,7 +4133,6 @@
     }
     for (const e of enemies) {
       if (e.dead || e.hp <= 0) continue;
-      e.phase += dt;
       e.attackPose = Math.max(0, (e.attackPose || 0) - dt);
       e.mouthOpenTimer = Math.max(0, (e.mouthOpenTimer || 0) - dt);
       if ((e.emerge || 0) < 1) {
@@ -4150,7 +4149,9 @@
       let moved = false;
       if (dist < 70 && !e.windup) {
         const backingOff = e.retreat > 0;
+        const oldX = e.x, oldZ = e.z;
         moved = moveEnemyToward(e, dx, dz, dist, dt, backingOff);
+        if (moved) advanceInfectedWalk(e,e.x-oldX,e.z-oldZ,dt);
       }
       const moveTarget = moved ? 1 : 0;
       e.moveBlend = (e.moveBlend || 0) + (moveTarget - (e.moveBlend || 0)) * Math.min(1, dt * (moved ? 9 : 5));
@@ -5603,8 +5604,7 @@
       if (e.dead || e.hp <= 0) continue;
       const stats = e.variant;
       const scale = stats.scale;
-      const bob = Math.sin(e.phase * 5) * .05;
-      const x = e.x, y = e.y + bob, z = e.z;
+      const x = e.x, y = e.y, z = e.z;
       // Rotated block-monster silhouette: it turns as it moves, so the eye face points at you.
       const yaw = e.face ?? Math.atan2(player.pos[0] - e.x, -(player.pos[2] - e.z));
       const bodyType = stats.bodyType || 10;
@@ -5617,8 +5617,6 @@
       const eyeType = winding ? 9 : blinking ? 21 : stats.eyeType;
       const mouthOpen = winding || e.attackPose > 0 || e.mouthOpenTimer > 0;
       const moveBlend = Math.max(0, Math.min(1, e.moveBlend || 0));
-      const walkRate = stats.kind === 'speedy' ? 7.4 : (stats.kind === 'brute' ? 4.2 : 5.4);
-      const walkSwing = Math.sin(e.phase * walkRate) * .52 * moveBlend;
       const playerDistance = Math.hypot(player.pos[0] - e.x, player.pos[2] - e.z);
       if (playerDistance < 25) contact(liveContacts,x,e.y,z,.61*scale,.54*scale,.53);
       const reach = Math.max(0, Math.min(1, (6 - playerDistance) / 4));
@@ -5626,9 +5624,7 @@
       const attackReach = (e.attackPose || 0) > 0 ? Math.sin(attackProgress * Math.PI) : 0;
       const idleSway = Math.sin(time * 1.7 + (e.blinkSeed || 0) * 8) * .035;
       const armBase = .16 + reach * .84 + idleSway + warning * 1.15;
-      const armSwingScale = 1 - reach * .72;
-      const leftArmPitch = armBase + walkSwing * armSwingScale + attackReach * (1.42 - armBase);
-      const rightArmPitch = armBase - walkSwing * armSwingScale + attackReach * (1.42 - armBase);
+      const armPitch = armBase + attackReach * (1.42 - armBase);
       const elbowBend = .30 * (1 - reach) * (1 - attackReach);
       const dx = eye[0]-x, dz = eye[2]-z, c = Math.cos(yaw), s = Math.sin(yaw);
       const localEye = [dx*c+dz*s,eye[1]-y,dz*c-dx*s];
@@ -5637,8 +5633,10 @@
           w*scale, h*scale, d*scale, py*scale, pz*scale, pitch, yaw, material, localEye);
       drawInfected(box, {
         kind: stats.kind, skin: bodyType, eye: eyeType, seed: e.blinkSeed || 0,
-        distance: playerDistance / scale, swing: walkSwing,
-        left: leftArmPitch, right: rightArmPitch, bend: elbowBend,
+        distance: playerDistance / scale, cycle: e.walkCycle, motion: moveBlend,
+        forward: e.walkForward, lateral: e.walkSide,
+        armSwing: (1 - reach*.72)*(1 - warning)*(1 - attackReach),
+        left: armPitch, right: armPitch, bend: elbowBend,
         warning, winding, attack: attackReach, mouthOpen, time
       });
     }
