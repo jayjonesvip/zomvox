@@ -1,11 +1,11 @@
-const CACHE_NAME = 'zomvox-pwa-2026-12-14-23';
+const CACHE_NAME = 'zomvox-pwa-2026-12-15-1';
 
 const APP_SHELL = [
   './',
   './index.html',
-  './styles.css?v=2026.12.14.23',
-  './hud-theme.css?v=2026.12.14.23',
-  './config.js?v=2026.12.14.23',
+  './styles.css?v=2026.12.15.1',
+  './hud-theme.css?v=2026.12.15.1',
+  './config.js?v=2026.12.15.1',
   './sound.js',
   './audio/audio-config.js',
   './audio/dsp.js',
@@ -15,28 +15,29 @@ const APP_SHELL = [
   './audio/mixer-runtime.js',
   './audio/ambience.js',
   './audio/index.js',
-  './analytics.js',
-  './skins.css?v=2026.12.14.23',
-  './skins.js?v=2026.12.14.23',
-  './skin-ui.js?v=2026.12.14.23',
-  './hunts.css?v=2026.12.14.23',
-  './progression.js?v=2026.12.14.23',
-  './record-art.js?v=2026.12.14.23',
-  './hunts.js?v=2026.12.14.23',
-  './hunt-ui.js?v=2026.12.14.23',
-  './weather.js?v=2026.12.14.23',
-  './terminal.js?v=2026.12.14.23',
-  './trailer.js?v=2026.12.14.23',
-  './pickups.js?v=2026.12.14.23',
-  './vegetation.js?v=2026.12.14.23',
-  './terrain.js?v=2026.12.14.23',
-  './landscape.js?v=2026.12.14.23',
-  './remnants.js?v=2026.12.14.23',
-  './coast.js?v=2026.12.14.23',
-  './sky.js?v=2026.12.14.23',
-  './infected.js?v=2026.12.14.23',
-  './field-support.js?v=2026.12.14.23',
-  './script.js?v=2026.12.14.23',
+  './analytics.js?v=2026.12.15.1',
+  './guide.html',
+  './skins.css?v=2026.12.15.1',
+  './skins.js?v=2026.12.15.1',
+  './skin-ui.js?v=2026.12.15.1',
+  './hunts.css?v=2026.12.15.1',
+  './progression.js?v=2026.12.15.1',
+  './record-art.js?v=2026.12.15.1',
+  './hunts.js?v=2026.12.15.1',
+  './hunt-ui.js?v=2026.12.15.1',
+  './weather.js?v=2026.12.15.1',
+  './terminal.js?v=2026.12.15.1',
+  './trailer.js?v=2026.12.15.1',
+  './pickups.js?v=2026.12.15.1',
+  './vegetation.js?v=2026.12.15.1',
+  './terrain.js?v=2026.12.15.1',
+  './landscape.js?v=2026.12.15.1',
+  './remnants.js?v=2026.12.15.1',
+  './coast.js?v=2026.12.15.1',
+  './sky.js?v=2026.12.15.1',
+  './infected.js?v=2026.12.15.1',
+  './field-support.js?v=2026.12.15.1',
+  './script.js?v=2026.12.15.1',
   './manifest.webmanifest',
   './assets/favicon.ico',
   './assets/favicon-16.png',
@@ -48,11 +49,11 @@ const APP_SHELL = [
   './assets/apple-touch-icon.png',
   './assets/favicon.png',
   './assets/bullet-icon.svg',
-  './assets/radio-operator.svg?v=2026.12.14.23',
+  './assets/radio-operator.svg?v=2026.12.15.1',
   './assets/island-wide.jpg',
   './assets/island-tall.jpg',
   './assets/title.svg',
-  './blaster.js?v=2026.12.14.23',
+  './blaster.js?v=2026.12.15.1',
   './assets/ambientAshlands.mp3',
   './assets/ambientDunes.mp3',
   './assets/ambientForest.mp3',
@@ -105,15 +106,21 @@ self.addEventListener('fetch', event => {
   if (url.origin !== self.location.origin) return;
 
   if (request.mode === 'navigate') {
-    event.respondWith(
-      fetch(request)
-        .then(response => {
-          const copy = response.clone();
-          caches.open(CACHE_NAME).then(cache => cache.put('./index.html', copy));
-          return response;
-        })
-        .catch(() => caches.match('./index.html'))
-    );
+    // Never replace the offline game with the guide or a missing page.
+    const page = ['./', './index.html', './guide.html'].find(path =>
+      new URL(path, self.registration.scope).pathname === url.pathname);
+    if (!page) return;
+    const key = page === './' ? './index.html' : page;
+    event.respondWith((async () => {
+      const cache = await caches.open(CACHE_NAME);
+      try {
+        const response = await fetch(request);
+        if (response.ok) await cache.put(key, response.clone()).catch(() => {});
+        return response;
+      } catch {
+        return cache.match(key);
+      }
+    })());
     return;
   }
 

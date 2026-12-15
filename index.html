@@ -1,22 +1,12 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <!-- Google tag (gtag.js) -->
-<script async src="https://www.googletagmanager.com/gtag/js?id=G-VFEETBWR01"></script>
-<script>
-  window.dataLayer = window.dataLayer || [];
-  function gtag(){dataLayer.push(arguments);}
-  gtag('js', new Date());
-
-  gtag('config', 'G-VFEETBWR01');
-</script>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
-<title>ZomVox - Free Browser Voxel Zombie FPS</title>
-<meta name="description" content="Play ZomVox, a free browser voxel zombie FPS with randomized Frontier Hunt drops, perks, C4, ammo pickups, and blocky undead combat across hostile islands." />
-<meta name="keywords" content="ZomVox, free zombie FPS, browser zombie FPS, voxel zombie game, blocky zombie survival, no download zombie shooter, mobile zombie game, WebGL game, frontier hunt, zombies and voxels" />
+<title>ZomVox – Free Zombie Survival FPS for Mobile and Desktop</title>
+<meta name="description" content="Play ZomVox free in your browser. Survive five zombie types across seven voxel islands, hold the extraction zone for eight seconds and try a new Daily Island." />
 <meta name="author" content="ZomVox" />
-<meta name="robots" content="index, follow" />
+<meta name="robots" content="index, follow, max-image-preview:large" />
 <link rel="canonical" href="https://zomvox.com/" />
 <link rel="sitemap" type="application/xml" href="https://zomvox.com/sitemap.xml" />
 <meta name="theme-color" content="#07120c" />
@@ -27,8 +17,8 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 <meta property="og:type" content="website" />
 <meta property="og:site_name" content="ZomVox" />
-<meta property="og:title" content="ZomVox - Free Browser Voxel Zombie FPS" />
-<meta property="og:description" content="Drop into hostile voxel islands, unlock perks, place C4, grab ammo, and survive blocky zombie hunts instantly in your browser." />
+<meta property="og:title" content="ZomVox – Free Zombie Survival FPS for Mobile and Desktop" />
+<meta property="og:description" content="Play ZomVox free in your browser. Survive five zombie types across seven voxel islands, hold the extraction zone for eight seconds and try a new Daily Island." />
 <meta property="og:url" content="https://zomvox.com/" />
 <meta property="og:locale" content="en_US" />
 <meta property="og:image" content="https://zomvox.com/assets/zomvox-splash.png" />
@@ -38,8 +28,8 @@
 <meta property="og:image:height" content="640" />
 <meta property="og:image:alt" content="ZomVox voxel zombie survival game splash art" />
 <meta name="twitter:card" content="summary_large_image" />
-<meta name="twitter:title" content="ZomVox - Free Browser Voxel Zombie FPS" />
-<meta name="twitter:description" content="Play a free no-download voxel zombie FPS with randomized hunt drops, perks, C4, ammo, and blocky undead combat." />
+<meta name="twitter:title" content="ZomVox – Free Zombie Survival FPS for Mobile and Desktop" />
+<meta name="twitter:description" content="Play ZomVox free in your browser. Survive five zombie types across seven voxel islands, hold the extraction zone for eight seconds and try a new Daily Island." />
 <meta name="twitter:image" content="https://zomvox.com/assets/zomvox-splash.png" />
 <meta name="twitter:image:alt" content="ZomVox voxel zombie survival game splash art" />
 <link rel="manifest" href="manifest.webmanifest" />
@@ -52,25 +42,31 @@
 <link rel="preload" as="image" href="assets/island-wide.jpg" media="(orientation: landscape)" />
 <link rel="preload" as="image" href="assets/island-tall.jpg" media="(orientation: portrait)" />
 <link rel="preload" as="image" href="assets/title.svg" />
-<link rel="stylesheet" href="styles.css?v=2026.12.14.23" />
-<link rel="stylesheet" href="hud-theme.css?v=2026.12.14.23" />
-<link rel="stylesheet" href="hunts.css?v=2026.12.14.23" />
-<link rel="stylesheet" href="skins.css?v=2026.12.14.23" />
+<link rel="stylesheet" href="styles.css?v=2026.12.15.1" />
+<link rel="stylesheet" href="hud-theme.css?v=2026.12.15.1" />
+<link rel="stylesheet" href="hunts.css?v=2026.12.15.1" />
+<link rel="stylesheet" href="skins.css?v=2026.12.15.1" />
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
-  "@type": "VideoGame",
+  "@type": ["VideoGame", "WebApplication"],
+  "@id": "https://zomvox.com/#game",
+  "inLanguage": "en",
+  "isAccessibleForFree": true,
+  "browserRequirements": "JavaScript and WebGL",
+  "screenshot": ["https://zomvox.com/assets/island-wide.jpg", "https://zomvox.com/assets/island-tall.jpg"],
+  "subjectOf": { "@id": "https://zomvox.com/guide.html#guide" },
   "name": "ZomVox",
   "alternateName": "ZomVox: Zombies and Voxels",
   "url": "https://zomvox.com/",
   "sameAs": "https://github.com/jayjonesvip/zomvox",
   "image": "https://zomvox.com/assets/zomvox-splash.png",
-  "description": "A free browser voxel zombie FPS with randomized Frontier Hunt drops, perks, ammo pickups, C4, and blocky undead combat. Play instantly with no download.",
+  "description": "Play ZomVox free in your browser. Survive five zombie types across seven voxel islands, hold the extraction zone for eight seconds and try a new Daily Island.",
   "genre": ["Survival", "Shooter", "Action", "FPS", "Voxel", "Zombie"],
   "gamePlatform": ["Web browser", "Mobile browser"],
-  "applicationCategory": "Game",
+  "applicationCategory": "GameApplication",
   "operatingSystem": "Any",
-  "playMode": ["SinglePlayer"],
+  "playMode": "https://schema.org/SinglePlayer",
   "offers": {
     "@type": "Offer",
     "price": "0",
@@ -78,9 +74,16 @@
   }
 }
 </script>
+<noscript><style>#gameHelp[hidden] { display: block !important; }</style></noscript>
 </head>
 <body>
-<canvas id="game"></canvas>
+<aside id="gameHelp" hidden>
+  <h2>Play ZomVox</h2>
+  <p>Survive five kinds of infected on seven voxel islands. Clear your target, return to the cyan beacon and hold the zone for eight seconds to extract.</p>
+  <p>This free browser game needs JavaScript and WebGL. Try a compatible browser or check that hardware acceleration is enabled.</p>
+  <a href="guide.html">Read the ZomVox island guide →</a>
+</aside>
+<canvas id="game" aria-label="ZomVox game"></canvas>
 <dialog id="skinDialog" aria-labelledby="skinTitle">
   <header>
     <h2 id="skinTitle">Blaster skins</h2>
@@ -191,7 +194,7 @@
 <div id="uavTimer">UAV <b id="uavSeconds">30s</b></div>
 </div>
 <div id="radioComms" class="radioComms" aria-live="polite" hidden>
-  <img class="radioCommsAvatar" src="assets/radio-operator.svg?v=2026.12.14.23" alt="" aria-hidden="true" />
+  <img class="radioCommsAvatar" src="assets/radio-operator.svg?v=2026.12.15.1" alt="" aria-hidden="true" />
   <div class="radioCommsBubble">
     <div class="radioCommsKicker">Mission Command<span class="radioMeter" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span></div>
     <div id="radioCommsText">Follow your objective.</div>
@@ -212,6 +215,11 @@
       <div id="commendations"></div>
       <div id="unlocks"></div>
       <div id="sideResult"></div>
+      <div id="almostUnlock" hidden>
+        <span id="almostIcon" aria-hidden="true"></span>
+        <div><small>Almost unlocked</small><strong id="almostName"></strong><span id="almostTask"></span></div>
+        <b id="almostCount"></b>
+      </div>
       <div id="xpReward">
         <strong id="earnedXP"></strong><span id="earnedRank"></span>
         <progress id="earnedMeter" max="1" aria-label="Rank progress"></progress>
@@ -298,7 +306,7 @@
 </div>
 <div id="menu">
   <div id="mainMenuCard" class="card">
-    <h1><img src="assets/title.svg" alt="ZomVox" /></h1>
+    <h1><img src="assets/title.svg" alt="ZomVox – Free voxel zombie survival game" /></h1>
     <p class="menuTagline">Kill zombies. Contain the infection.</p>
     <div class="startActions">
       <button id="play" class="startBtn primaryStart" type="button"><span>Start Hunt</span></button>
@@ -377,7 +385,7 @@
   <button id="settingsGear" class="settingsGear" type="button" aria-label="Open settings">&#9881;</button>
   <div id="controlsModal" class="controlsModal" role="dialog" aria-modal="true" aria-label="Controls" hidden>
     <div class="controlsCard">
-      <div class="settingsTopline">Controls</div>
+      <a class="settingsTopline guideLink" href="guide.html" target="_blank" rel="noopener">How to play ZomVox ↗</a>
       <h2>Field Manual</h2>
       <div class="controlsGrid desktopControls">
         <div class="tip"><kbd>WASD</kbd> move</div>
@@ -421,7 +429,7 @@
   </div>
   <button id="updateReload" type="button">Reload</button>
 </div>
-<script src="config.js?v=2026.12.14.23"></script>
+<script src="config.js?v=2026.12.15.1"></script>
 <script src="sound.js"></script>
 <script src="audio/audio-config.js"></script>
 <script src="audio/dsp.js"></script>
@@ -431,26 +439,26 @@
 <script src="audio/mixer-runtime.js"></script>
 <script src="audio/ambience.js"></script>
 <script src="audio/index.js"></script>
-<script src="analytics.js"></script>
-<script src="skins.js?v=2026.12.14.23"></script>
-<script src="skin-ui.js?v=2026.12.14.23"></script>
-<script src="blaster.js?v=2026.12.14.23"></script>
-<script src="progression.js?v=2026.12.14.23"></script>
-<script src="record-art.js?v=2026.12.14.23"></script>
-<script src="hunts.js?v=2026.12.14.23"></script>
-<script src="hunt-ui.js?v=2026.12.14.23"></script>
-<script src="weather.js?v=2026.12.14.23"></script>
-<script src="terminal.js?v=2026.12.14.23"></script>
-<script src="trailer.js?v=2026.12.14.23"></script>
-<script src="pickups.js?v=2026.12.14.23"></script>
-<script src="vegetation.js?v=2026.12.14.23"></script>
-<script src="terrain.js?v=2026.12.14.23"></script>
-<script src="landscape.js?v=2026.12.14.23"></script>
-<script src="remnants.js?v=2026.12.14.23"></script>
-<script src="coast.js?v=2026.12.14.23"></script>
-<script src="sky.js?v=2026.12.14.23"></script>
-<script src="infected.js?v=2026.12.14.23"></script>
-<script src="field-support.js?v=2026.12.14.23"></script>
-<script src="script.js?v=2026.12.14.23"></script>
+<script src="analytics.js?v=2026.12.15.1"></script>
+<script src="skins.js?v=2026.12.15.1"></script>
+<script src="skin-ui.js?v=2026.12.15.1"></script>
+<script src="blaster.js?v=2026.12.15.1"></script>
+<script src="progression.js?v=2026.12.15.1"></script>
+<script src="record-art.js?v=2026.12.15.1"></script>
+<script src="hunts.js?v=2026.12.15.1"></script>
+<script src="hunt-ui.js?v=2026.12.15.1"></script>
+<script src="weather.js?v=2026.12.15.1"></script>
+<script src="terminal.js?v=2026.12.15.1"></script>
+<script src="trailer.js?v=2026.12.15.1"></script>
+<script src="pickups.js?v=2026.12.15.1"></script>
+<script src="vegetation.js?v=2026.12.15.1"></script>
+<script src="terrain.js?v=2026.12.15.1"></script>
+<script src="landscape.js?v=2026.12.15.1"></script>
+<script src="remnants.js?v=2026.12.15.1"></script>
+<script src="coast.js?v=2026.12.15.1"></script>
+<script src="sky.js?v=2026.12.15.1"></script>
+<script src="infected.js?v=2026.12.15.1"></script>
+<script src="field-support.js?v=2026.12.15.1"></script>
+<script src="script.js?v=2026.12.15.1"></script>
 </body>
 </html>

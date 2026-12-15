@@ -22,6 +22,18 @@ const ZomVoxHunts = (() => {
     return 20 + Math.floor(value * 11);
   }
 
+  // Draw without replacement. Keep the previous cycle until the next draw
+  // so closing the app between cycles cannot cause a back-to-back repeat.
+  function drawFrontier(record, value) {
+    const cycle = record.frontierCycle;
+    const last = cycle[cycle.length - 1];
+    if (cycle.length === biomes.length) cycle.length = 0;
+    const pool = biomes.filter(key => key !== last && !cycle.includes(key));
+    const biome = pool[Math.floor(value * pool.length)];
+    cycle.push(biome);
+    return biome;
+  }
+
   function daily(day = dayAt()) {
     return {
       day, seed: 100000000 + Math.floor(roll(day * 3) * 900000000),
@@ -131,6 +143,8 @@ const ZomVoxHunts = (() => {
       'flawless','sideWins','bestAccuracy','bestScore','winStreak','bestWins','crates','perfect','bestDaily']) {
       record[key] = count(raw?.[key]);
     }
+    const cycle = Array.isArray(raw?.frontierCycle) ? raw.frontierCycle : [];
+    record.frontierCycle = [...new Set(cycle.filter(key => biomes.includes(key)))];
     // Older saves contain totals but no historical grades. Credit the guaranteed points.
     record.xp = raw?.xp == null ? 2 * record.kills + 5 * record.crates + 40 * record.wins : count(raw.xp);
     record.bestChain = count(raw?.bestChain);
@@ -207,6 +221,39 @@ const ZomVoxHunts = (() => {
       promoted: previous.level < rank(record.xp).level };
   }
 
+  // Compare fractions across different goals. Only show a close, actionable
+  // reward. Completed items are already announced in the unlocks row.
+  function almostUnlocked(record, current) {
+    let best = null;
+    function consider(kind, id, item, task, value, target) {
+      if (value >= target || value / target < .7) return;
+      if (!best || value / target > best.value / best.target) {
+        best = { kind, id, item, task, value, target };
+      }
+    }
+    for (const skin of skins.list) {
+      if (skin.gift || !skin.target) continue;
+      consider('skin', skin.id, skin, skin.task, skin.count(record), skin.target);
+    }
+    for (const medal of progress.medals(record)) {
+      if (medal.earned) continue;
+      // A broken streak is no longer close, even if the career high was four.
+      const value = medal.name === 'Unbreakable' ? record.winStreak : medal.value;
+      consider('medal', medal.icon, medal, medal.task, value, medal.target);
+    }
+    for (const key of [current, ...biomes.filter(b => b !== current)]) {
+      const island = record.islands[key];
+      if (!island) continue;
+      const { goals } = progress.mastery(island);
+      const left = goals.filter(g => !g.done);
+      if (left.length !== 1) continue;
+      const [goal] = left;
+      const detail = goal.target > 1 ? ' · ' + goal.value + '/' + goal.target : '';
+      consider('crest', key, null, goal.task + detail, goals.length - 1, goals.length);
+    }
+    return best;
+  }
+
   function saveResult(record, r, carry = null) {
     const prior = progress.medals(record);
     const owned = skins.collected(record);
@@ -263,6 +310,6 @@ const ZomVoxHunts = (() => {
     return summary();
   }
 
-  return { skins, progress, DAY, dayAt, dateLabel, biomes, tiers, huntGoal, daily, loot, lootRadius, placeLoot, roll, start, gradeOf, evaluate, load, streak, saveResult, rank, multiplier, bank, continueChain };
+  return { skins, progress, DAY, dayAt, dateLabel, biomes, tiers, huntGoal, drawFrontier, almostUnlocked, daily, loot, lootRadius, placeLoot, roll, start, gradeOf, evaluate, load, streak, saveResult, rank, multiplier, bank, continueChain };
 })();
 if (typeof module !== 'undefined') module.exports = ZomVoxHunts;

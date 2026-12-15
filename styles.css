@@ -454,3 +454,12 @@
   body.no-gun #crosshairFlash{ display:none !important; }
   body.action-mode #touchShoot{ color:#05220e; background:rgba(132,245,95,.58); border:1px solid rgba(220,255,200,.48); box-shadow:0 0 0 7px rgba(0,0,0,.18), 0 0 0 12px rgba(52,135,36,.54), 0 8px 26px rgba(0,0,0,.28), inset 0 2px 0 rgba(255,255,255,.28); font-size:11px; }
   body.action-mode #touchShoot.unavailable{ opacity:.42; filter:grayscale(.65); background:rgba(70,88,78,.44); box-shadow:0 0 0 7px rgba(0,0,0,.16), 0 0 0 12px rgba(40,60,45,.46), 0 8px 26px rgba(0,0,0,.24), inset 0 2px 0 rgba(255,255,255,.16); }
+
+.controlsCard .guideLink { display: inline-block; color: #afff8a; text-underline-offset: 3px; }
+
+#gameHelp {
+  position: fixed; inset: 0; z-index: 99999; padding: 12vh max(24px, 50% - 290px);
+  overflow: auto; touch-action: pan-y; font: 17px/1.5 system-ui, sans-serif;
+  background: #081410; color: white;
+}
+#gameHelp a { color: #adff73; }

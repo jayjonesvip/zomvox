@@ -37,6 +37,7 @@ function createSkinUI({ dialog, stage, canvas, blaster, record, save, sound, rel
   reload.onclick = () => {
     if (reloadStart !== null) return;
     reloadStart = performance.now() / 1000;
+    window.ZomVoxAnalytics?.track('skin_preview_reload', { skin_id: selected.id });
     reload.setAttribute('aria-disabled', 'true');
     reloadLabel.textContent = 'Reloading…';
     sound('reloadStart');
@@ -115,6 +116,7 @@ function createSkinUI({ dialog, stage, canvas, blaster, record, save, sound, rel
     if (!dialog.open) {
       stage.prepend(canvas);
       dialog.showModal();
+      window.ZomVoxAnalytics?.track('skins_opened', { entry: gift ? 'gift' : 'menu' });
     }
   }
   $('skinClose').onclick = () => dialog.close();
@@ -132,6 +134,7 @@ function createSkinUI({ dialog, stage, canvas, blaster, record, save, sound, rel
   equip.onclick = () => {
     if (!skins.owned(record, selected)) return;
     record.skin = selected.id;
+    window.ZomVoxAnalytics?.track('skin_equipped', { skin_id: selected.id });
     saved = save();
     sound('perkEquip');
     refresh();

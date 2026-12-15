@@ -2,7 +2,7 @@
   "id": "/",
   "name": "ZomVox: Zombies and Voxels",
   "short_name": "ZomVox",
-  "description": "A free browser voxel zombie FPS with story missions, quick hunts, island biomes, perks, and blocky undead combat.",
+  "description": "Play ZomVox free in your browser. Survive five zombie types across seven voxel islands, hold the extraction zone for eight seconds and try a new Daily Island.",
   "start_url": "./",
   "scope": "./",
   "display": "fullscreen",

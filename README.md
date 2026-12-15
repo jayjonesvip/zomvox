@@ -55,7 +55,7 @@ ZomVox is listed on [IGDB](https://www.igdb.com/) and [DEAD.ARMY](https://dead.a
 - Fixed-size chunk generation so the game area stays bounded and performance remains predictable.
 - Player movement is clamped inside the generated world.
 - Targeted mesh rebuilding for world updates, pickups, C4, and enemy effects.
-- One-button Frontier Hunt loop with random biome selection and a random infected target from 20 to 30 kills.
+- One-button Frontier Hunt loop with a shuffled cycle of all seven biomes and a random infected target from 20 to 30 kills.
 - Extraction finale at the insertion point. Follow the cyan beacon and hold the uplink for eight seconds under pressure. Leaving range pauses the uplink, and returning resumes it.
 - The HUD tracks infected remaining and seconds until bite recovery. An amber chevron near the reticle points to the closest flanking infected within ten blocks and turns red inside four blocks.
 - A 3D voxel blaster shows remaining charge on its back. The floating core animation and ammo panel progress bar follow the reload timer, including Quick Reload. The equipped finish colors the core, its moving light band, the charge display and shot effects. Ammo pickups stay green across all finishes.
@@ -82,7 +82,11 @@ ZomVox is listed on [IGDB](https://www.igdb.com/) and [DEAD.ARMY](https://dead.a
 
 ## Daily Island and Survivor Record
 
-**Start Hunt** keeps the random Frontier Hunt and its session perks. **Daily Island** uses the UTC date to choose a shared terrain seed, biome, target of 20 to 30 infected and crate layout. Enemy encounters stay dynamic. Every daily attempt starts with a clean perk set. Returning to base restores the regular hunt perks.
+**Start Hunt** draws from all seven islands without replacement. A new cycle cannot open on the last island of the previous cycle. Each Frontier selection saves its place in the local Survivor Record. Pausing, reviving, rerolling the same island and playing Daily Island leave that rotation alone. Frontier perks still last for the session.
+
+**Almost unlocked** shows the closest unfinished skin, medal or island crest on the hunt report when progress is at least 70%. The hint uses the current win streak and the number of completed mastery goals. It skips gift skins and earned rewards. The crest hint also names the remaining goal. Nothing changes XP, unlock requirements or the combat HUD.
+
+**Daily Island** uses the UTC date to choose a shared terrain seed, biome, target of 20 to 30 infected and crate layout. Enemy encounters stay dynamic. Every daily attempt starts with a clean perk set. Returning to base restores the regular hunt perks.
 
 The island refreshes at midnight UTC. A hunt already in progress counts toward the day it started. Retry as often as you like. Your highest successful score wins, with faster time breaking ties. Win on consecutive dates to build a streak. **Share result** opens the native share sheet or copies the result when supported.
 
@@ -232,7 +236,7 @@ Common tuning options live in `config.js` under `window.ZOMVOX_CONFIG`. Edit tha
 
 ```js
 window.ZOMVOX_CONFIG = {
-  buildVersion: '2026.12.14.23',
+  buildVersion: '2026.12.15.1',
   initialSeed: 729641,
 
   environment: {
@@ -453,7 +457,17 @@ Mission Command uses an animated voxel portrait, text and the briefing sound. Su
 
 ## Gameplay Analytics
 
-`analytics.js` sends GA4 events for meaningful in-game actions while the app stays on `index.html`. Events include `game_loaded`, `hunt_started`, `player_dropped`, `first_shot`, `first_kill`, `zombie_killed`, `first_bitten`, `player_bitten`, `player_downed`, `player_revived`, `hunt_completed`, `pickup_collected`, `perk_collected`, `ammo_cache_spawned`, `c4_deployed`, `c4_detonated`, `hunt_paused`, `hunt_resumed`, `session_quit`, `install_prompt_available`, `install_prompt_result`, `pwa_installed`, plus GA4 recommended `level_start` and `level_end`.
+Only the HTTPS production hosts zomvox.com and www.zomvox.com initialize the existing GA4 property. The game and [island guide](guide.html) each load a single tag. Campaign queries stay on the page location and gift fragments are stripped. Local files, development hosts and previews do not send events.
+
+| Question | Events and useful fields |
+| --- | --- |
+| Did a visitor start playing? | Compare `game_loaded`, `hunt_started` and `level_start` (touchdown). `webgl_unavailable` identifies unsupported browsers. |
+| Did they try another island? | Compare `hunt_report` with `hunt_decision` by `choice` (continue, new_hunt, retry, bank, return), `hint_kind`, `hint_id`, `unlocked` and `grade`. Confirm the next `hunt_started` by `entry`. |
+| Which island and mode? | Group by `biome`, `hunt_mode`, `rotation_slot`, `input_type` and `orientation`. `hunt_number` counts starts since page load, including rerolls. |
+| Where did a hunt end? | Follow `extraction_available`, `extraction_started` and `level_end`. End reasons are extracted, death_give_up, reroll and page_exit. Inspect `hunt_phase`, `uplink_seconds` and `seconds_survived`. Compare `player_downed` and `player_revived` separately. A revive stays within the same attempt. |
+| Which rewards matter? | Compare `unlock_achievement` by `achievement_id`, `level_up`, `record_opened`, `skins_opened`, `skin_preview_reload`, `skin_equipped` and successful `share` events by method. |
+
+In GA4, register the breakdowns you need as event-scoped custom dimensions and numeric measurements as custom metrics. For a replay funnel, start with `hunt_mode`, `biome`, `choice`, `hint_kind`, `hunt_phase` and `reason`. Browser exits are best-effort. A return to the lobby now emits `return_to_base` instead of the misleading `session_quit`. Existing combat, pickup, pause, PWA and completion events remain available.
 
 ## Hosting
 

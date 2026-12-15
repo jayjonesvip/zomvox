@@ -1,21 +1,26 @@
 (() => {
   'use strict';
 
-  /*
-    ZomVox analytics bridge.
-
-    The game is a single-page WebGL app, so ordinary page views do not say
-    much about whether somebody actually played. This wrapper sends small,
-    gameplay-focused GA4 events when gtag is present and quietly no-ops when
-    analytics is blocked, missing, or running from a local file.
-  */
+  // Keep local games, tests and preview hosts out of the live property.
+  if (location.protocol !== 'https:' || !['zomvox.com', 'www.zomvox.com'].includes(location.hostname)) return;
+  const measurement = 'G-VFEETBWR01';
+  window.dataLayer = window.dataLayer || [];
+  window.gtag ||= function () { window.dataLayer.push(arguments); };
+  if (typeof window.gtag !== 'function') return;
+  window.gtag('js', new Date());
+  // Gift links use a fragment. Only include the landing page and campaign query.
+  window.gtag('config', measurement, { page_location: location.href.split('#')[0] });
+  const tag = document.createElement('script');
+  tag.async = true;
+  tag.src = 'https://www.googletagmanager.com/gtag/js?id=' + measurement;
+  document.head.append(tag);
 
   const config = window.ZOMVOX_CONFIG || {};
   const buildVersion = String(config.buildVersion || 'dev');
 
   function isStandaloneApp() {
     return window.matchMedia?.('(display-mode: standalone)').matches ||
-      window.matchMedia?.('(display-mode: fullscreen)').matches ||
+      (window.matchMedia?.('(display-mode: fullscreen)').matches && !document.fullscreenElement) ||
       navigator.standalone === true;
   }
 
@@ -34,6 +39,7 @@
     const base = {
       build_version: buildVersion,
       input_type: inputType(),
+      orientation: window.innerHeight > window.innerWidth ? 'portrait' : 'landscape',
       installed_pwa: isStandaloneApp()
     };
     const out = {};
