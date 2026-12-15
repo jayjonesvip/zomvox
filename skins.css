@@ -1,0 +1,266 @@
+/* Lobby shortcut and the blaster collection. */
+#skinButton, #skinDialog button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  appearance: none;
+  min-height: 44px;
+  cursor: pointer;
+  border: 1px solid #78baa552;
+  border-radius: 7px;
+  background: #081614f2;
+  color: #e6f6ed;
+  font: 800 12px/1.15 system-ui,sans-serif;
+  touch-action: manipulation;
+}
+#skinButton {
+  position: absolute;
+  z-index: 2;
+  right: calc(24px + env(safe-area-inset-right));
+  top: calc(24px + env(safe-area-inset-top));
+  gap: 10px;
+  text-transform: uppercase;
+  letter-spacing: .1em;
+  padding: 0 16px 0 10px;
+  box-shadow: 0 3px 10px #0005;
+}
+#skinIcon svg { width: 54px; display: block; }
+#skinDialog {
+  --finish: #1ffae3;
+  width: min(890px, calc(100vw - env(safe-area-inset-left) - env(safe-area-inset-right) - 24px));
+  max-width: none;
+  max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 20px);
+  padding: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  margin: auto;
+  border-radius: 14px;
+  color: #ecf8f4;
+  background: linear-gradient(120deg,#142c2b,#091311 85%);
+  border: 1px solid #91d1be65;
+  box-shadow: 0 20px 80px #000c;
+  font: 650 13px/1.25 system-ui,sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+#skinDialog::backdrop { background: #010706cf; }
+#skinDialog header, #skinDetails {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+#skinDialog header { padding: 10px 16px; border-bottom: 1px solid #ffffff19; }
+#skinTitle { margin: 0; font-size: 23px; font-weight: 950; letter-spacing: -.02em; }
+#skinTitle::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: .74em;
+  margin-right: 10px;
+  background: var(--tactical-green);
+}
+#skinDialog #skinClose { width: 44px; font-size: 22px; }
+.skinBody {
+  display: grid;
+  grid-template-columns: minmax(0,1.45fr) minmax(0,1fr);
+  grid-template-rows: minmax(0,1fr) auto;
+  grid-template-areas: "stage gallery" "details gallery";
+  padding: 16px;
+  gap: 12px 16px;
+}
+#skinStage {
+  grid-area: stage;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  min-height: 210px;
+  border: 1px solid #86b0b341;
+  border-radius: 9px;
+  cursor: grab;
+  touch-action: none;
+  background: #081618;
+}
+#skinStage:active { cursor: grabbing; }
+#skinStage #game { pointer-events: none; position: absolute; width: 100%; height: 100%; inset: 0; }
+#skinStage::before, #skinStage::after, .turntable {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  pointer-events: none;
+}
+#skinStage::before {
+  background: radial-gradient(ellipse at center, transparent 26%, #020a0c85 100%),
+    radial-gradient(circle, #9ad1d51f 1px, transparent 1.4px) center / 20px 20px;
+}
+#skinStage::after {
+  color: var(--finish);
+  opacity: .23;
+  background: radial-gradient(ellipse at center, currentColor, transparent 70%);
+  mix-blend-mode: screen;
+}
+.turntable {
+  inset: auto 14% 7%;
+  height: 11%;
+  border-radius: 50%;
+  border: 1px solid var(--finish);
+  opacity: .34;
+  box-shadow: 0 0 0 5px #041616, 0 0 0 6px #ffffff39, 0 2px 19px #000;
+  background: radial-gradient(#000d 12%,transparent 68%);
+}
+#rotateHint {
+  position: absolute;
+  z-index: 2;
+  left: 13px;
+  bottom: 12px;
+  font-size: 11px;
+  color: #b3cbc6;
+  pointer-events: none;
+}
+#skinDialog #spinToggle {
+  position: absolute;
+  z-index: 2;
+  width: 44px;
+  bottom: 9px;
+  right: 9px;
+  background: #081414b5;
+}
+#spinToggle svg { width: 16px; }
+#skinDetails { grid-area: details; min-height: 68px; }
+#skinName { margin: 0 0 4px; color: #fff; font-size: 21px; line-height: 1.1; font-weight: 950; }
+#skinGoal { color: #b9cec9; font-size: 12px; }
+#skinProgress { width: 100%; height: 6px; display: block; margin-top: 5px; accent-color: var(--finish); }
+#skinProgress[hidden] { display: none; }
+#skinDialog #equipSkin {
+  min-width: 122px;
+  padding: 0 12px;
+  background: linear-gradient(#c1ff89, #89e75e);
+  color: #10220a;
+  font-weight: 950;
+  font-size: 13px;
+  box-shadow: 0 3px #377628;
+}
+#skinDialog #equipSkin:disabled {
+  cursor: default;
+  opacity: 1;
+  color: #b1f98c;
+  border-color: #b1f98c60;
+  background: #92fe7910;
+  box-shadow: none;
+}
+#skinDialog #equipSkin.locked { background: #abcbb40a; border-color: #ffffff2f; color: #c5d5d2; gap: 6px; }
+.skinLock { width: 14px; height: 16px; color: #d7e8e3; }
+#skinGallery {
+  grid-area: gallery;
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  grid-auto-rows: minmax(82px,1fr);
+  gap: 7px;
+}
+#skinGallery button {
+  position: relative;
+  padding: 4px;
+  flex-direction: column;
+  color: #cbddda;
+  gap: 4px;
+  background: linear-gradient(140deg,#1a3733,#0f2421);
+  overflow: hidden;
+}
+.skinThumb { width: min(80%,88px); transform: rotate(-8deg); filter: drop-shadow(0 3px 0 #040c0bb0); }
+.skinThumb svg { width: 100%; display: block; }
+#skinGallery .locked { color: #adbeba; background: #06121288; border-color: #d2fff81a; }
+#skinGallery .locked .skinThumb { opacity: .47; }
+#skinGallery .skinLock { position: absolute; top: 7px; right: 7px; width: 12px; height: 14px; filter: drop-shadow(0 1px 2px #000); }
+#skinGallery .equipped::after {
+  content: "✓";
+  position: absolute;
+  top: 5px;
+  right: 6px;
+  color: #bcff87;
+  font-size: 14px;
+}
+#skinGallery button[aria-pressed="true"] {
+  color: white;
+  background: #22433e;
+  border-color: var(--finish);
+  box-shadow: inset 0 -3px var(--finish);
+}
+#skinGallery button[aria-pressed="true"] .skinThumb { opacity: 1; }
+#skinButton:hover, #skinDialog button:enabled:hover { border-color: #edfdeb; }
+#skinDialog :is(button,#skinStage):focus-visible, #skinButton:focus-visible { outline: 2px solid #b1f678; outline-offset: -2px; }
+.skinTotal {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  color: #96b8b0;
+  font-size: 11px;
+  gap: 3px;
+  border-radius: 7px;
+  border: 1px dashed #80bdb150;
+}
+.skinTotal strong { color: #a8f08d; font-size: 18px; }
+@media (orientation: portrait) {
+  #skinButton {
+    top: auto;
+    bottom: calc(12px + env(safe-area-inset-bottom));
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
+  }
+  #menu:has(#installApp:not([hidden])) #skinButton {
+    left: auto;
+    right: calc(50% + 4px);
+    transform: none;
+    width: min(122px, calc(50vw - 68px));
+    padding: 0 5px;
+    gap: 4px;
+    font-size: 10px;
+  }
+  #menu:has(#installApp:not([hidden])) #skinIcon svg { width: 36px; }
+  #menu #installApp {
+    left: calc(50% + 4px);
+    width: min(122px, calc(50vw - 68px));
+    transform: none;
+    font-size: 10px;
+    padding: 2px 6px;
+  }
+  #skinDialog { width: min(500px, 94vw); }
+  .skinBody {
+    grid-template-columns: minmax(0,1fr);
+    grid-template-rows: auto auto auto;
+    grid-template-areas: "stage" "details" "gallery";
+    gap: 10px;
+    padding: 12px;
+  }
+  #skinStage { min-height: 0; height: clamp(160px, 32dvh, 300px); }
+  #skinGallery { grid-template-columns: repeat(4,minmax(0,1fr)); grid-auto-rows: minmax(84px,1fr); gap: 6px; }
+  #skinGallery button { font-size: 11px; }
+  #skinGallery .skinThumb { width: 95%; }
+  #skinGallery .skinLock { top: 4px; right: 4px; }
+  #skinDialog #equipSkin { min-width: 100px; padding: 0 8px; }
+}
+@media (max-width: 360px), (max-height: 640px) {
+  #skinDialog header { padding: 3px 10px; }
+  #skinTitle { font-size: 19px; }
+  #skinName { font-size: 17px; }
+  #skinGallery button { font-size: 10px; }
+  #skinDetails { min-height: 50px; }
+  #skinGoal { font-size: 11px; }
+  .skinBody { padding: 9px; gap: 8px; }
+  #skinGallery { gap: 5px; grid-auto-rows: minmax(70px,1fr); }
+  .skinTotal { font-size: 10px; }
+  .skinTotal strong { font-size: 14px; }
+  #skinDialog #equipSkin { font-size: 12px; min-width: 96px; padding: 0 6px; }
+}
+@media (orientation: landscape) and (max-height: 540px) {
+  #skinButton { right: calc(14px + env(safe-area-inset-right)); top: calc(10px + env(safe-area-inset-top)); }
+  .skinBody { grid-template-columns: minmax(0,1fr) minmax(0,1fr); }
+  #skinStage { min-height: 0; }
+  #skinGallery { grid-template-columns: repeat(4,minmax(0,1fr)); grid-auto-rows: minmax(76px,1fr); min-height: min(240px, calc(100dvh - 96px)); }
+  #skinGallery .skinThumb { width: 94%; }
+  #skinGallery .skinLock { top: 4px; right: 5px; }
+  #skinDetails { min-height: 56px; }
+  #skinDialog #spinToggle { bottom: 4px; right: 4px; }
+}

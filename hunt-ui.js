@@ -223,7 +223,7 @@ function createHuntUI({ record, label, clock, url, legacy, sound, save }) {
     dialog.showModal();
   }
 
-  function result({ result: r, news, rewards, medals, mastered }) {
+  function result({ result: r, news, rewards, medals, mastered, finishes }) {
     const isDaily = r.day !== null;
     const name = label(r.biome) + ' Island';
     const streak = isDaily ? H.streak(record, r.day) : 0;
@@ -257,6 +257,7 @@ function createHuntUI({ record, label, clock, url, legacy, sound, save }) {
       (r.newFind ? 'New · ' : '') + P.artifacts[r.biome][r.artifact][0]);
     for (const medal of medals) unlock(art.medal(medal.icon), medal.name + ' medal');
     if (mastered) unlock(art.crest(r.biome), label(r.biome) + ' crest unlocked');
+    for (const finish of finishes) unlock(H.skins.icon(finish), finish.name + ' skin unlocked');
     const goal = P.objective(r);
     $('sideResult').hidden = !goal;
     if (goal) {

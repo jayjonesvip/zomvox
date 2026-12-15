@@ -319,7 +319,7 @@
     'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight',
     'Space', 'ShiftLeft', 'ShiftRight'
   ]);
-  const BUILD_VERSION = configString(CONFIG, 'buildVersion', '2026.12.14.18');
+  const BUILD_VERSION = configString(CONFIG, 'buildVersion', '2026.12.14.19');
   let lastFrame = performance.now();
   const cycleStartedAt = performance.now();
   let fpsAvg = 60;
@@ -1366,8 +1366,10 @@
     try {
       localStorage.setItem(RECORD_KEY, JSON.stringify(career));
       huntUI.setSaved(true);
+      return true;
     } catch (_) {
       huntUI.setSaved(false);
+      return false;
     }
   }
 
@@ -1395,6 +1397,7 @@
       revives: player.deaths, wounded: player.woundRecoveryTimer > 0 }, won);
     attempt = null;
     report = { result, ...H.saveResult(career, result, chain) };
+    skinUI.refresh();
     chain = null;
     saveCareer();
   }
@@ -1735,12 +1738,15 @@
     document.body.classList.remove('hunt-complete-fade');
     const oldLevel = H.rank(career.xp).level;
     const banked = H.bank(career);
-    if (banked) saveCareer();
+    if (banked) {
+      saveCareer();
+      skinUI.refresh();
+    }
     leaveDaily();
     returnToMainMenu('Returning to base.');
     if (banked) {
       const rank = H.rank(career.xp);
-      huntUI.bankNotice(rank.level > oldLevel ? 'Rank up · ' + rank.name : '+' + banked + ' XP banked');
+      huntUI.bankNotice(oldLevel < 20 && rank.level >= 20 ? 'Obsidian skin unlocked' : rank.level > oldLevel ? 'Rank up · ' + rank.name : '+' + banked + ' XP banked');
     }
   }
 
@@ -1907,10 +1913,12 @@
     applySettings();
   }
 
+  const skinDialog = $('skinDialog');
+  const skinStage = $('skinStage');
   function resize() {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const w = Math.floor(innerWidth * dpr);
-    const h = Math.floor(innerHeight * dpr);
+    const w = Math.floor((skinDialog.open ? skinStage.clientWidth : innerWidth) * dpr);
+    const h = Math.floor((skinDialog.open ? skinStage.clientHeight : innerHeight) * dpr);
     if (canvas.width !== w || canvas.height !== h) {
       // Discard touches anchored to the old layout without interrupting the hunt.
       if (touchMode && (canvas.width < canvas.height) !== (w < h)) {
@@ -4928,6 +4936,7 @@
   function detonateToxicBarrel(barrel) {
     if (!barrel || !barrel.live) return;
     barrel.live = false;
+    if (attempt) attempt.barrels++;
     const radius = currentC4BlastRadius();
     let killed = 0;
     for (let i = 0; i < 44; i++) {
@@ -5791,6 +5800,10 @@ function currentWaterIsDangerous() {
 
   function render(time) {
     resize();
+    if (skinDialog.open) {
+      skinUI.preview(time);
+      return;
+    }
     const cycleLengthMs = CYCLE_HALF_DAY_MS * 2;
     const cyclePhase = ((performance.now() - cycleStartedAt) % cycleLengthMs) / cycleLengthMs;
     const cycleAngle = cyclePhase * Math.PI * 2;
@@ -6190,7 +6203,7 @@ function currentWaterIsDangerous() {
     player.pitch = Math.max(-cap, Math.min(cap, player.pitch));
   });
   document.addEventListener('keydown', (e) => {
-    if ($('records').open) return;
+    if ($('records').open || skinDialog.open) return;
     if (e.code === 'Enter' && huntDecisionOverlay.contains(e.target)) return;
     if (e.code === 'Escape' && locked && !e.repeat) {
       e.preventDefault();
@@ -6341,6 +6354,8 @@ function currentWaterIsDangerous() {
   const blaster = window.createVoxelBlaster(gl, {
     createProgram, pushBox, makeMesh, bindVoxelMesh, mat4Perspective, mat4Mul
   });
+  const skinUI = createSkinUI({ dialog: skinDialog, stage: skinStage, canvas, blaster,
+    record: career, save: saveCareer, sound });
   initSettings();
   registerPwaHooks();
   gl.enable(gl.DEPTH_TEST);
