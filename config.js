@@ -17,7 +17,7 @@ window.ZOMVOX_CONFIG = {
     Bump this when you make visible changes so you can tell the browser
     loaded the newest version.
   */
-  buildVersion: '2026.12.15.6',
+  buildVersion: '2026.12.15.7',
 
   /*
     Seed used for deterministic world generation.
@@ -375,11 +375,13 @@ window.ZOMVOX_CONFIG = {
       Mission Command radio text.
 
       Keep these short so the hologram-style transmission fits on mobile.
-      dropIn supports {islandName}, {biome}, and {zombieTotal}.
+      dropIn and dropReturn play during descent. Both support
+      {islandName}, {biome}, {zombieTotal} and {extractionSeconds}.
       huntComplete supports {islandName} and {biome}.
       Arrays rotate between lines. Use '' to disable a transmission.
     */
-    dropIn: 'Clear {zombieTotal} infected on {islandName}, then return to the drop zone.',
+    dropIn: '{biome} below. Clear {zombieTotal} infected.',
+    dropReturn: 'Return to this drop zone. Hold for {extractionSeconds}s.',
     extraction: 'Get to extraction! Follow the cyan beacon at your drop zone.',
     extractionHold: 'You’re in! Stay inside the green ring.',
     extractionExit: 'Timer paused! Get back inside the cyan ring.',

@@ -732,6 +732,9 @@ body.wounded:not(.stage-cleared) #healthStatus { display: block; }
   transition: opacity .16s, visibility .16s;
 }
 .radioComms.show { opacity: 1; visibility: visible; }
+/* Free the right thumb area for looking up while actions are unavailable. */
+#mobileControls:has(#touchShoot[aria-disabled="true"]) .touchBtn { visibility: hidden; }
+.radioComms[data-drop] #radioCommsText { text-wrap: balance; }
 .radioComms[hidden], #uavHud[hidden] { display: none; }
 .radioComms::after {
   content: "";

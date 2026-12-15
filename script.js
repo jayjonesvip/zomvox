@@ -329,7 +329,7 @@
     'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight',
     'Space', 'ShiftLeft', 'ShiftRight'
   ]);
-  const BUILD_VERSION = configString(CONFIG, 'buildVersion', '2026.12.15.6');
+  const BUILD_VERSION = configString(CONFIG, 'buildVersion', '2026.12.15.7');
   let lastFrame = performance.now();
   const cycleStartedAt = performance.now();
   let fpsAvg = 60;
@@ -383,6 +383,7 @@
     firstWaveSpawned: false,
     insertionActive: false,
     insertionTargetY: 0,
+    dropCall: '',
     landingZone: null,
     zoneMarkers: [],
     uplinkSeconds: 0,
@@ -508,7 +509,7 @@
   };
   const priorities = {
     death: 6, huntComplete: 6, bitten: 4, lowHealth: 4,
-    uav: 3, uavRear: 3, uavPair: 3, uavGroup: 3, dropIn: 3,
+    uav: 3, uavRear: 3, uavPair: 3, uavGroup: 3, dropIn: 3, dropReturn: 3,
     lastOne: 2, postRevival: 2, recovered: 2, ammoCache: 2
   };
 
@@ -572,9 +573,11 @@
     const lines = COMMS_CONFIG[key];
     if (!radioComms || !radioCommsText) return false;
     const extractionCall = extractionCalls[key];
+    const dropCall = key === 'dropIn' || key === 'dropReturn';
     const priority = extractionCall ? 5 : priorities[key] || 1;
-    // A change of zone state invalidates the previous instruction immediately.
-    const replacing = extractionCall && priority === radioPriority;
+    // The next drop instruction or a new zone state supersedes the previous call.
+    const replacing = priority === radioPriority &&
+      (extractionCall || (dropCall && radioComms.dataset.drop));
     if (!replacing && (priority <= radioPriority || (priority === 1 && performance.now() < quietUntil))) return false;
     const index = radioLines.get(key) || 0;
     const line = Array.isArray(lines) ? lines[index % lines.length] : lines;
@@ -599,7 +602,9 @@
       sound('briefing');
     }
     radioCommsText.textContent = message;
-    const side = key === 'dropIn' && P.missions[attempt?.side];
+    if (dropCall) radioComms.dataset.drop = key;
+    else delete radioComms.dataset.drop;
+    const side = dropCall && P.missions[attempt?.side];
     if (side) {
       const line = document.createElement('span');
       line.className = 'bonusBrief';
@@ -609,6 +614,8 @@
     radioComms.hidden = false;
     radioComms.classList.add('show');
     clearTimeout(radioCommsTimer);
+    // The descent controls both handoff and dismissal, even on slow frames.
+    if (dropCall) return true;
     radioCommsTimer = setTimeout(() => {
       radioPriority = 0;
       radioComms.classList.remove('show');
@@ -625,6 +632,7 @@
     if (!radioComms) return;
     clearTimeout(radioCommsTimer);
     radioComms.classList.remove('show');
+    delete radioComms.dataset.drop;
     radioComms.hidden = true;
   }
 
@@ -1507,6 +1515,7 @@
   function finishAttempt(won, reason) {
     if (!attempt) return;
     resetRewards();
+    if (radioComms.dataset.drop) hideRadioComms();
     const result = H.evaluate({ ...attempt, kills: player.kills, headshots: player.headshots,
       revives: player.deaths, wounded: player.woundRecoveryTimer > 0 }, won);
     attempt = null;
@@ -2606,6 +2615,7 @@
   const shadows = Landscape.shadows(gl,createProgram);
   const liveContacts = [];
   const dynamicBuffer = gl.createBuffer();
+  const canopy = makeMesh(DropCanopy.mesh);
   const drawCoast = IslandCoast.renderer(gl, createProgram);
   const weather = createIslandWeather(gl, createProgram, H.roll);
 
@@ -3963,7 +3973,16 @@
     player.grounded = false;
     player.vel = [0, -INSERTION_FALL_SPEED * .55, 0];
     player.pos[1] = Math.min(MAX_Y + INSERTION_DROP_HEIGHT, groundY + INSERTION_DROP_HEIGHT);
-    popMessage('DROP INBOUND', 'small');
+    mission.dropCall = '';
+  }
+
+  function updateDropBriefing() {
+    if (!attempt || !mission.insertionActive || document.hidden || !isGameLive()) return;
+    const remaining = (player.pos[1] - mission.insertionTargetY) / INSERTION_DROP_HEIGHT;
+    const call = remaining > .55 ? 'dropIn' : 'dropReturn';
+    if (call === mission.dropCall) return;
+    mission.dropCall = call;
+    showRadioComms(call);
   }
 
   function finishInsertionDrop() {
@@ -3975,7 +3994,7 @@
     player.grounded = true;
     sound('land', 1, 1, { surface: playerAudioSurface(), gait: 'land' });
     popMessage(chain ? 'CHAIN ' + (chain.length + 1) + ' · ' + H.multiplier(chain.length + 1) + '× XP' : 'TOUCHDOWN', 'pickup small');
-    showRadioComms('dropIn', 5.5);
+    if (radioComms.dataset.drop) hideRadioComms();
     if (attempt && !attempt.landed) {
       attempt.landed = true;
       window.ZomVoxAnalytics?.levelStart(currentLocationLabel(), analyticsContext({ side_mission: attempt.side }));
@@ -5684,6 +5703,7 @@
     if (player.shotCooldown > 0) player.shotCooldown -= dt;
     player.shotAge = Math.min(1, player.shotAge + dt);
     updateWeaponReload(dt);
+    updateDropBriefing();
     updateMovement(dt);
     updateWaterHazard(dt);
     updateLowHealthFeedback(dt);
@@ -6062,6 +6082,19 @@ function currentWaterIsDangerous() {
 
     buildDynamicMesh(time);
     drawMesh(meshes.dynamic);
+    if (mission.insertionActive && attempt && isGameLive()) {
+      // Keep the fabric grain fixed in local space. Only the transform moves.
+      const model = DropCanopy.model(e, player.yaw, time, reducedMotion.matches);
+      const lx = sun[0]*sign, ly = Math.max(.19,sun[1]*sign), lz = sun[2]*sign;
+      const localLight = i => model[i]*lx + model[i+1]*ly + model[i+2]*lz;
+      gl.uniformMatrix4fv(loc.mvp, false, mat4Mul(mvp, model));
+      gl.uniform3f(loc.cam, 0, 0, 0);
+      gl.uniform3f(loc.light, localLight(0), localLight(4), localLight(8));
+      drawMesh(canopy);
+      gl.uniformMatrix4fv(loc.mvp, false, mvp);
+      gl.uniform3fv(loc.cam, e);
+      gl.uniform3f(loc.light, lx, ly, lz);
+    }
     drawSky(view, proj, e, sun, palette, time, dayAmount, storm, biome === 'tundra');
 
     gl.enable(gl.BLEND);
