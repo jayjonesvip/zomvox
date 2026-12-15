@@ -16,6 +16,12 @@ The sky uses a single procedural cloud texture and each island's own palette. We
 
 The infected renderer uses the existing movement and attack poses. Small details drop out with distance. The lobby and splash use portrait and landscape captures of Forest Island with the HUD hidden.
 
+## Island details
+
+Terrain corners darken where blocks meet. Pixelated ground patches vary across grass, sand, mud, rock, ash and snow. Short shadows sit beneath plants, loose stones, enemies and supplies. A few tiles show traces of earlier visitors, from a cold fire ring to a broken sled. These details have no collision or loot.
+
+The weather setting also controls drifting leaves, dust, snow and embers between storms. These effects default to off when the device requests reduced motion.
+
 ## Dustfield and supply cases
 
 A rusted fifth wheel sits deep in the desert, far from the runway. Its boarded door stays shut. Supply cases on all islands have lit markings on all four sides. Look for green AMMO lettering, amber C4 lettering and a cyan lightning bolt for perks.
@@ -192,7 +198,7 @@ Common tuning options live in `config.js` under `window.ZOMVOX_CONFIG`. Edit tha
 
 ```js
 window.ZOMVOX_CONFIG = {
-  buildVersion: '2026.12.14.12',
+  buildVersion: '2026.12.14.13',
   initialSeed: 729641,
 
   environment: {
@@ -354,6 +360,8 @@ Mission command lines are visual radio comms toasts in the HUD instead of browse
 |   |-- mixer-runtime.js
 |   |-- ambience.js
 |   `-- index.js
+|-- landscape.js
+|-- remnants.js
 |-- weather.js
 |-- hunts.js
 |-- hunt-ui.js
@@ -380,6 +388,8 @@ Mission command lines are visual radio comms toasts in the HUD instead of browse
 - `sound.js`: tiny compatibility loader that keeps the old script entry point while loading the split audio engine in order.
 - `audio/`: pure procedural Web Audio effects split by responsibility: config/RNG, DSP helpers, weapons, foley/UI, formant voices, mixer/runtime routing, ambience, and cue dispatch.
 - `styles.css`: visual styling, responsive mobile layout, splash screen, health/ammo HUD, death overlay, world rebuild overlay, and touch controls.
+- `landscape.js` builds the surface texture, terrain occlusion and contact shadows.
+- `remnants.js` draws the small scenes on each island.
 - `weather.js` renders moving weather particles and adjusts sky color during passing weather.
 - `hunts.js` contains the daily selection, loot rolls, scoring and record rules.
 - `hunt-ui.js` and `hunts.css` render the daily menu, report, sharing and career views.

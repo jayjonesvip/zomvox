@@ -317,7 +317,7 @@
     'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight',
     'Space', 'ShiftLeft', 'ShiftRight'
   ]);
-  const BUILD_VERSION = configString(CONFIG, 'buildVersion', '2026.12.14.12');
+  const BUILD_VERSION = configString(CONFIG, 'buildVersion', '2026.12.14.13');
   const COMMS_DROP_IN = configString(COMMS_CONFIG, 'dropIn', 'Clear {zombieTotal} infected on {islandName}, then return to the drop zone.');
   const COMMS_EXFIL = configString(COMMS_CONFIG, 'extraction', 'Follow the beacon. Hold the drop zone for {extractionSeconds} seconds.');
   const COMMS_HUNT_COMPLETE = configString(COMMS_CONFIG, 'huntComplete', 'Extraction confirmed. Ready for the next island?');
@@ -1940,6 +1940,7 @@
     uniform float uDay;
     uniform float uFog;
     uniform float uWaterStyle;
+    uniform sampler2D uSurface;
     float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123); }
     float gridLine(vec2 uv){
       float b = min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y));
@@ -2173,16 +2174,19 @@
         color += vec3(.115,.059,-.032) * smoothstep(.32,1.85,clearing + .34 * fleck);
       }
       if((vType < 1.5 && n.y <= 0.55) || (vType > 1.5 && vType < 2.5)){
-        float dirtDark = step(0.68, hash(floor(vWorld.xy * 5.0 + vWorld.zz)));
-        float dirtWarm = step(0.76, hash(floor(vec2(vWorld.x * 7.0 - vWorld.y, vWorld.z * 6.0 + 9.0))));
-        float dirtStone = step(0.86, hash(floor(vWorld.zy * 8.0 + vec2(11.0, 3.0))));
+        // Bias the constant face axis away from exact texel boundaries.
+        vec3 soil = vWorld + n*.017;
+        float dirtDark = step(0.68, hash(floor(soil.xy * 5.0 + soil.zz)));
+        float dirtWarm = step(0.76, hash(floor(vec2(soil.x * 7.0 - soil.y, soil.z * 6.0 + 9.0))));
+        float dirtStone = step(0.86, hash(floor(soil.zy * 8.0 + vec2(11.0, 3.0))));
         color -= vec3(0.08, 0.045, 0.025) * dirtDark;
         color += vec3(0.10, 0.055, 0.020) * dirtWarm;
         color += vec3(0.045, 0.050, 0.055) * dirtStone;
       }
       if(vType < 1.5 && abs(n.y) < 0.25){
-        float sidePatch = hash(floor(vec2(vWorld.x * 2.0 + vWorld.z * 2.4, vWorld.y * 3.0)));
-        float drip = step(0.74, hash(floor(vec2(vWorld.x * 5.5 - vWorld.z, vWorld.z * 5.5 + 4.0))));
+        vec3 soil = vWorld + n*.017;
+        float sidePatch = hash(floor(vec2(soil.x * 2.0 + soil.z * 2.4, soil.y * 3.0)));
+        float drip = step(0.74, hash(floor(vec2(soil.x * 5.5 - soil.z, soil.z * 5.5 + 4.0))));
         float grassEdge = 0.66 + sidePatch * 0.10 - drip * 0.17;
         float sideGrass = step(grassEdge, vUv.y);
         vec3 sideGrassColor = vec3(0.15, 0.49, 0.16) * (0.86 + sidePatch * 0.28);
@@ -2196,7 +2200,7 @@
         color *= 0.8 + hash(floor(vWorld.xz * 3.0 + vWorld.yy * 4.0)) * 0.5;
       }
       if(vType > 5.5 && vType < 6.5){
-        vec2 sand = floor(vWorld.xz * 9.) / 9.;
+        vec2 sand = floor((vWorld.xz + .017*n.xz) * 9.) / 9.;
         float drift = sin(5. * sand.x + 1.8 * sand.y + 1.55 * sin(sand.y * 1.32 + sand.x));
         color += vec3(.068,.055,.024) * drift;
         color += vec3(.06,.05,.03) * step(.78, drift);
@@ -2309,6 +2313,24 @@
         color *= .96 + .2*vUv.y - .17*step(.86,spot) + .08*step(8.,cell.y);
         color += vec3(.035,.055,.012) * step(.8,vUv.y);
       }
+      // World-locked groups of pixels vary the soil between neighbouring
+      // tiles. Fade the fine marks in the middle distance to avoid shimmer.
+      if(n.y > .99 && (vType < 2.5 || abs(vType-6.) < .5 ||
+          abs(vType-26.5) < 1. || abs(vType-31.) < .5 ||
+          (vType > 83.5 && vType < 90.5))){
+        vec3 tile = texture2D(uSurface,vWorld.xz/16.).rgb;
+        float nearby = 1.-smoothstep(8.,24.,distance(uCam,vWorld));
+        float flecks = step(.72,tile.g)*nearby;
+        float patch = tile.r-.5;
+        color *= 1.+patch*.245;
+        if(vType < 2.5) color += vec3(.082,.045,-.025)*(patch+flecks);
+        else if(vType < 6.5) color += vec3(.082,.041,-.016)*patch + vec3(.084,.066,.047)*flecks;
+        else if(vType < 26.5) color += vec3(.042,.08,.009)*flecks;
+        else if(vType < 27.5) color += vec3(.125,.057,.031)*flecks + vec3(.035,.027,.026)*patch;
+        else if(vType < 31.5) color -= vec3(.112,.069,.021)*(flecks+.42*patch);
+        else color += vec3(.088,.078,.057)*flecks;
+        color *= 1.-.18*step(.975,tile.b)*nearby;
+      }
       float edge = vType > 109.5 ? 1. : gridLine(vUv);
       color *= mix(0.58, 1.0, edge);
       float sun = max(dot(n, normalize(uLightDir)), 0.0);
@@ -2380,8 +2402,12 @@
     sky: gl.getUniformLocation(voxelProgram, 'uSky'),
     day: gl.getUniformLocation(voxelProgram, 'uDay'),
     fog: gl.getUniformLocation(voxelProgram, 'uFog'),
+    surface: gl.getUniformLocation(voxelProgram, 'uSurface'),
     waterStyle: gl.getUniformLocation(voxelProgram, 'uWaterStyle')
   };
+  const surfaceTile = Landscape.texture(gl);
+  const shadows = Landscape.shadows(gl,createProgram);
+  const liveContacts = [];
   const dynamicBuffer = gl.createBuffer();
   const drawCoast = IslandCoast.renderer(gl, createProgram);
   const weather = createIslandWeather(gl, createProgram, H.roll);
@@ -2726,6 +2752,7 @@
     for (const box of crates) {
       const { x, y, z, tier, opened } = box;
       if (Math.hypot(player.pos[0] - x, player.pos[2] - z) > 34) continue;
+      contact(liveContacts,x,y,z,.8,.64,.51);
       const color = opened ? 36 : crateColors[tier];
       const pitch = -1.93 * (1 - (1 - opened) ** 3);
       const lid = (dx, dy, dz, w, h, d, type) =>
@@ -3249,7 +3276,24 @@
     { n: [ 0, 0, 1], v: [[1,0,1],[1,1,1],[0,1,1],[0,0,1]] },
     { n: [ 0, 0,-1], v: [[0,0,0],[0,1,0],[1,1,0],[1,0,0]] }
   ];
+  for (const face of faces) face.edges = Landscape.edges(face);
   const tri = [0, 1, 2, 0, 2, 3];
+  const otherDiagonal = [0, 1, 3, 1, 2, 3];
+  const cornerShade = new Float32Array(4);
+  function occluder(x,y,z) {
+    const t = getBlock(x,y,z);
+    return blocksMovement(t) && t !== createDustfieldTerminal.GLASS && !customMeshCells[blockIndex(x,y,z)];
+  }
+  function pushTerrainFace(arr,x,y,z,face,material) {
+    Landscape.occlusion(face,x,y,z,occluder,cornerShade);
+    // Connect the lighter pair so a shaded corner doesn't smear across the face.
+    const order = cornerShade[0]+cornerShade[2] > cornerShade[1]+cornerShade[3] ? otherDiagonal : tri;
+    const n = face.n;
+    for (const i of order) {
+      const p = face.v[i], uv = uvs[i];
+      arr.push(x+p[0],y+p[1],z+p[2],n[0],n[1],n[2],uv[0],uv[1],material+cornerShade[i]);
+    }
+  }
   const uvs = [[0,0], [0,1], [1,1], [1,0]];
 
   function neighborHidesFace(type, neighborType) {
@@ -3360,11 +3404,12 @@
     cap: 53, basalt: 54, frost: 55, cinder: 56
   };
 
-  function addGroundCover(arr, x, y, z, biome, shade, stone) {
+  function addGroundCover(arr, contacts, x, y, z, biome, shade, stone) {
     const roll = seededHash(x * 6.83 + 4, z * 9.23 - 1);
     // Keep the lid and pickup cue visible, including on rocky ledges.
     if (roll > .29 || crateTiles.has(pathIndex(x, z))) return;
     if (stone && roll < .083) {
+      contact(contacts,x+.5,y,z+.5,.59,.53,.39);
       IslandTerrain.slab(arr, x, y, z, biome, seededHash(x - 4, z + 94), shade, pushBox);
       return;
     }
@@ -3374,6 +3419,7 @@
     const size = seededHash(z * 7.1, x * 3.5) * .6 + .68;
     const cx = x + .27 + .45 * seededHash(x - 19, z);
     const cz = z + .27 + .45 * seededHash(x, z + 13);
+    contact(contacts,cx,y,cz,.415*size,.32*size,.31);
     const tint = shade * .7;
     if (biome === 'forest' && species < .14) {
       pushBox(arr, cx - .055, y, cz - .055, .11, .22 * size, .11, BLOCK.SNOW + tint);
@@ -3427,28 +3473,52 @@
     }
   }
 
-  function groundShade(x, y, z) {
-    // A soft canopy shadow and darker corners where the ground meets a wall.
-    let shade = 0;
-    for (let i = 2; i <= 10; i++) {
-      const above = getBlock(x, y + i, z);
-      if (above && above !== BLOCK.CLOUD) {
-        shade = .26;
-        break;
-      }
+  function groundShade(x,y,z) {
+    // Overhead shade is independent of per-corner occlusion.
+    for (let i=2;i<=10;i++) {
+      const above = getBlock(x,y+i,z);
+      if (above && above !== BLOCK.CLOUD) return .235;
     }
-    for (const face of faces) {
-      if (face.n[1]) continue;
-      if (blocksMovement(getBlock(x + face.n[0], y + 1, z + face.n[2]))) shade += .08;
+    return 0;
+  }
+
+  function shadowFloor(x,y,z) {
+    return isAutoStepSurface(getBlock(x,y,z)) && !occluder(x,y+1,z);
+  }
+  function contact(arr,x,y,z,rx,rz,alpha) {
+    Landscape.contact(arr,x,y,z,rx,rz,alpha,shadowFloor);
+  }
+
+  // Pick one clear tile in a fraction of chunks. Never reserve a cell in
+  // the world grid, change a loot roll, or crowd the extraction signal.
+  function remnantSite(x0,z0,biome) {
+    if (seededHash(x0-192,z0+737) > .117) return null;
+    const zone = mission.landingZone;
+    for (let i=0;i<6;i++) {
+      const x=x0+1+Math.floor(seededHash(x0+i*71,z0+93)*(CHUNK_SIZE-2));
+      const z=z0+1+Math.floor(seededHash(x0-39,z0+i*57)*(CHUNK_SIZE-2));
+      const y=floorHeights[pathIndex(x,z)];
+      if (y<=WATER_LEVEL+1 || !shadowFloor(x,y-1,z) || getBlock(x,y,z)) continue;
+      // Snow on a pine crown is also solid. Only dress real terrain.
+      if (customMeshCells[blockIndex(x,y-1,z)] || y !== terrainHeight(x,z)+1) continue;
+      if (plantsByChunk.get(chunkKey(chunkCoord(x),chunkCoord(z)))?.some(p=>p.x===x && p.z===z)) continue;
+      if (biome==='dustfield' && dustfieldProtectedAt(x,z,3)) continue;
+      if (zone && Math.hypot(x+.5-zone.x,z+.5-zone.z)<8) continue;
+      const close = p => Math.abs(p.x-x-.5)<2 && Math.abs(p.z-z-.5)<2;
+      if (crates.some(close) || toxicBarrels.some(close) || pickups.some(close)) continue;
+      const roll = seededHash(x-64,z+15);
+      const kind = roll < .64 ? biome : roll < .82 ? 'forest' : 'rocky';
+      return {x,y,z,kind,turn:Math.floor(seededHash(x+17,z-36)*4)};
     }
-    return shade;
+    return null;
   }
 
   function buildChunkMesh(cx, cz) {
-    const opaque = [], water = [], detail = [];
+    const opaque = [], water = [], detail = [], contacts = [];
     const biome = currentBiome();
     const rock = IslandTerrain.stone[biome] || BLOCK.STONE;
     const x0 = cx * CHUNK_SIZE, z0 = cz * CHUNK_SIZE;
+    const site = remnantSite(x0,z0,biome);
     for (let x = x0; x < x0 + CHUNK_SIZE; x++) {
       for (let z = z0; z < z0 + CHUNK_SIZE; z++) {
         IslandCoast.dress(detail, x, z, WATER_LEVEL, WORLD_MIN, WORLD_MAX,
@@ -3471,13 +3541,22 @@
             } else if (f.n[1] === 1 && !nt && isAutoStepSurface(type)) {
               // Pack occlusion into the fractional part of the material ID.
               const shade = groundShade(x, y, z);
-              pushFace(arr, x, y, z, f, material + shade);
+              pushTerrainFace(arr, x, y, z, f, material + shade);
               if (type !== BLOCK.ICE && type !== BLOCK.ASPHALT && type !== BLOCK.RUNWAY_MARK &&
                   (biome !== 'dustfield' || !dustfieldProtectedAt(x, z, 1))) {
-                addGroundCover(detail, x, y + 1, z, biome, shade, type === BLOCK.STONE);
+                if (site && site.x===x && site.z===z && site.y===y+1) {
+                  buildRemnant(detail,site.kind,x,y+1,z,site.turn,shade,pushBox);
+                  contact(contacts,x+.5,y+1,z+.5,.64,.61,.42);
+                } else {
+                  addGroundCover(detail,contacts,x,y+1,z,biome,shade,type===BLOCK.STONE);
+                }
               }
             } else {
-              pushFace(arr, x, y, z, f, material);
+              if (f.n[1]===0 && !nt && isAutoStepSurface(type)) {
+                pushTerrainFace(arr,x,y,z,f,material);
+              } else {
+                pushFace(arr,x,y,z,f,material);
+              }
               if (!nt && type === BLOCK.STONE && f.n[1] === 0) {
                 IslandTerrain.ledge(detail, x, y, z, f.n, biome, seededHash, pushBox);
               }
@@ -3489,6 +3568,7 @@
     const ck = chunkKey(cx, cz);
     for (const plant of plantsByChunk.get(ck) || []) {
       if (biome === 'rocky' && crateTiles.has(pathIndex(plant.x, plant.z))) continue;
+      contact(contacts,plant.x+.5,plant.h+1,plant.z+.5,1.16,1.11,.48);
       buildIslandPlant(plant, biome, seededHash, opaque, detail, pushBox);
     }
     // Batch the entire terminal trim once, even where its shell crosses chunks.
@@ -3508,6 +3588,8 @@
     chunkMeshes.set(ck, {
       opaque: makeMesh(opaque), water: makeMesh(water),
       detail: detail.length ? makeMesh(detail) : null,
+      contacts: new Float32Array(contacts),
+      bounds: Landscape.bounds(opaque,water,detail),
       centerX: x0 + CHUNK_SIZE / 2, centerZ: z0 + CHUNK_SIZE / 2
     });
   }
@@ -3556,6 +3638,11 @@
       markDirtyChunk(cx + 1, cz);
       markDirtyChunk(cx, cz - 1);
       markDirtyChunk(cx, cz + 1);
+      // A changed corner can also affect the diagonal chunk's vertex shade.
+      const dx = x-cx*CHUNK_SIZE, dz = z-cz*CHUNK_SIZE;
+      if ((dx===0 || dx===CHUNK_SIZE-1) && (dz===0 || dz===CHUNK_SIZE-1)) {
+        markDirtyChunk(cx+(dx ? 1 : -1),cz+(dz ? 1 : -1));
+      }
     }
     if (!rebuildQueued) { rebuildQueued = true; requestAnimationFrame(performQueuedRebuild); }
   }
@@ -5426,9 +5513,7 @@
     gl.enableVertexAttribArray(attributes.type); gl.vertexAttribPointer(attributes.type, 1, gl.FLOAT, false, stride, 8 * 4);
   }
   function drawMesh(mesh) { if (!mesh || mesh.count === 0) return; bindVoxelMesh(mesh); gl.drawArrays(gl.TRIANGLES, 0, mesh.count); }
-  function drawWorldMeshes(kind) {
-    chunkMeshes.forEach(entry => drawMesh(entry[kind]));
-  }
+  const visibleChunks = [];
 
   const appendPickup = createPickupModels(pushBox);
 
@@ -5502,6 +5587,7 @@
 
   function buildDynamicMesh(time) {
     const arr = [];
+    liveContacts.length = 0;
     drawCrates(arr, time);
     for (const orb of bileOrbs) {
       pushBox(arr, orb.x - .14, orb.y - .14, orb.z - .14, .28, .28, .28, 23);
@@ -5534,6 +5620,7 @@
       const walkRate = stats.kind === 'speedy' ? 7.4 : (stats.kind === 'brute' ? 4.2 : 5.4);
       const walkSwing = Math.sin(e.phase * walkRate) * .52 * moveBlend;
       const playerDistance = Math.hypot(player.pos[0] - e.x, player.pos[2] - e.z);
+      if (playerDistance < 25) contact(liveContacts,x,e.y,z,.61*scale,.54*scale,.53);
       const reach = Math.max(0, Math.min(1, (6 - playerDistance) / 4));
       const attackProgress = 1 - Math.max(0, Math.min(1, (e.attackPose || 0) / .34));
       const attackReach = (e.attackPose || 0) > 0 ? Math.sin(attackProgress * Math.PI) : 0;
@@ -5557,6 +5644,9 @@
     }
     for (const p of pickups) {
       const y = p.y + Math.sin(p.bob) * .16;
+      if (Math.abs(eye[0]-p.x)<25 && Math.abs(eye[2]-p.z)<25) {
+        contact(liveContacts,p.x,p.y-.35,p.z,.58,.47,.38-.06*Math.sin(p.bob));
+      }
       appendPickup(arr, p, y, eye);
     }
     if (mission.phase === PHASE_EXFIL) {
@@ -5579,7 +5669,9 @@
       pushC4Charge(arr, c, c.y);
     }
     for (const barrel of toxicBarrels) {
-      if (barrel.live) pushToxicBarrel(arr, barrel);
+      if (!barrel.live) continue;
+      contact(liveContacts,barrel.x,barrel.y,barrel.z,.79,.79,.52);
+      pushToxicBarrel(arr,barrel);
     }
     for (const p of particles) {
       const s = .07 + p.life * .05;
@@ -5654,12 +5746,22 @@ function currentWaterIsDangerous() {
     gl.uniform1f(loc.day, dayAmount);
     gl.uniform1f(loc.fog, GAME_OPTIONS.fog ? 1 : 0);
     gl.uniform1f(loc.waterStyle, getWaterStyleForBiome());
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D,surfaceTile);
+    gl.uniform1i(loc.surface,0);
     gl.disable(gl.BLEND);
     gl.depthMask(true);
-    drawWorldMeshes('opaque');
-    const detailRange = (touchMode ? 24 : 36) + CHUNK_SIZE * .71;
+    visibleChunks.length = 0;
     for (const chunk of chunkMeshes.values()) {
-      if (Math.hypot(chunk.centerX - e[0], chunk.centerZ - e[2]) < detailRange) drawMesh(chunk.detail);
+      if (!Landscape.visible(chunk.bounds,mvp)) continue;
+      visibleChunks.push(chunk);
+      drawMesh(chunk.opaque);
+    }
+    const detailRange = (touchMode ? 24 : 36) + CHUNK_SIZE * .71;
+    for (const chunk of visibleChunks) {
+      const range = Math.hypot(chunk.centerX - e[0], chunk.centerZ - e[2]);
+      if (range < detailRange) drawMesh(chunk.detail);
+      if (range < 24 + CHUNK_SIZE*.71) shadows.add(chunk.contacts);
     }
 
     buildDynamicMesh(time);
@@ -5672,7 +5774,11 @@ function currentWaterIsDangerous() {
       currentBiome(), getWaterStyleForBiome(), GAME_OPTIONS.fog, WORLD_MIN, WORLD_MAX);
     gl.useProgram(voxelProgram);
     gl.depthMask(false);
-    drawWorldMeshes('water');
+    // The sky renderer also uses texture unit zero.
+    gl.bindTexture(gl.TEXTURE_2D,surfaceTile);
+    for (const chunk of visibleChunks) drawMesh(chunk.water);
+    shadows.add(liveContacts);
+    shadows.draw(mvp,e);
     weather.draw(mvp, e, touchMode);
     gl.depthMask(true);
     gl.disable(gl.BLEND);
