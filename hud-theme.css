@@ -60,6 +60,8 @@ body::after{
 .fieldOperation b{display:block;margin-top:4px;font-size:10px;color:#ced8d2}
 .fieldSignal{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:7px;color:#b8c3bd;font-size:8px}
 .fieldSignal i{width:7px;height:7px;border-radius:50%;background:var(--tactical-green);box-shadow:0 0 8px var(--tactical-green)}
+.fieldSignal.beacon, .fieldSignal.holding { color: var(--zone-color); }
+.fieldSignal.beacon i, .fieldSignal.holding i { background: currentColor; box-shadow: 0 0 8px currentColor; }
 .fieldSignal.warn i{background:var(--tactical-amber);box-shadow:0 0 8px var(--tactical-amber)}
 .fieldSignal.danger i{background:var(--tactical-red);box-shadow:0 0 9px var(--tactical-red)}
 
@@ -484,7 +486,7 @@ body.wounded:not(.stage-cleared) #healthStatus { display: block; }
 
 /* The compass, countdown and progress share the reticle's center. */
 #exfilHud {
-  --signal: #76ffdf;
+  --signal: var(--zone-color);
   position: fixed;
   z-index: 11;
   left: 50%;
@@ -492,7 +494,14 @@ body.wounded:not(.stage-cleared) #healthStatus { display: block; }
   color: var(--signal);
   pointer-events: none;
 }
-#exfilHud.paused { --signal: #ffd375; }
+#exfilHud, .fieldSignal.beacon { --zone-color: #55e5ff; }
+#exfilHud.holding, .fieldSignal.holding { --zone-color: #93ff59; }
+#exfilHud.holding .exfilSignal {
+  background: #092609f2;
+  box-shadow: 0 0 12px #72ff383b, 0 3px 14px #0009;
+}
+#exfilHud.holding #exfilValue { color: currentColor; }
+#exfilHud.holding #exfilFill { stroke-width: 4; }
 #exfilRing {
   position: absolute;
   width: 72px;
@@ -558,7 +567,18 @@ body.wounded:not(.stage-cleared) #healthStatus { display: block; }
   #exfilValue { font-size: 16px; }
   .holding #exfilValue { font-size: 21px; }
   #exfilHud:not([hidden]) ~ #toast { top: auto; bottom: calc(6px + env(safe-area-inset-bottom)); font-size: 10px; padding: 4px 7px; }
-  #exfilHud:not([hidden]) ~ #radioComms { display: none; }
+  #exfilHud:not([hidden]) ~ #radioComms:not([data-extraction]) { display: none; }
+}
+/* Leave the right thumb control clear when the compass is visible. */
+@media (orientation: portrait) and (max-width: 420px) and (max-height: 700px) {
+  #exfilHud:not(.holding) .exfilSignal {
+    left: -40px;
+    gap: 5px;
+    padding: 4px 6px;
+    font-size: 11px;
+  }
+  #exfilHud:not(.holding) #exfilValue { font-size: 16px; }
+  #exfilHud:not(.holding) #exfilHint { font-size: 10px; }
 }
 #threatDirection {
   position: fixed;
@@ -732,6 +752,12 @@ body.wounded:not(.stage-cleared) #healthStatus { display: block; }
   color: #95eaff;
 }
 .urgent .radioCommsKicker { color: #ffbd9e; }
+.radioComms[data-extraction] { border-color: #55e5ff; }
+.radioComms[data-extraction="hold"] {
+  border-color: #93ff59;
+  background: linear-gradient(106deg, #0b2616f7, #091f13ee);
+}
+.radioComms[data-extraction="hold"] .radioCommsKicker { color: #93ff59; }
 .radioMeter { display: flex; align-items: center; gap: 2px; height: 12px; }
 .radioMeter i { width: 2px; height: 10px; background: currentColor; }
 .radioMeter i:nth-child(even) { height: 7px; }

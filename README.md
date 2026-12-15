@@ -56,7 +56,7 @@ ZomVox is listed on [IGDB](https://www.igdb.com/) and [DEAD.ARMY](https://dead.a
 - Player movement is clamped inside the generated world.
 - Targeted mesh rebuilding for world updates, pickups, C4, and enemy effects.
 - One-button Frontier Hunt loop with a shuffled cycle of all seven biomes and a random infected target from 20 to 30 kills.
-- Extraction finale at the insertion point. Follow the cyan beacon and hold the uplink for eight seconds under pressure. Leaving range pauses the uplink, and returning resumes it.
+- Extraction finale at the insertion point. Follow the cyan beacon and hold the uplink for eight seconds under pressure. The beacon, perimeter, reticle ring and timer turn green during the hold. Leaving range restores cyan and pauses the uplink. If you go down inside the active zone, a revive puts you on reachable dry ground just outside it, facing the beacon. Re-enter to resume the saved hold. Other revives use the original drop point.
 - The HUD tracks infected remaining and seconds until bite recovery. An amber chevron near the reticle points to the closest flanking infected within ten blocks and turns red inside four blocks.
 - A 3D voxel blaster shows remaining charge on its back. The floating core animation and ammo panel progress bar follow the reload timer, including Quick Reload. The equipped finish colors the core, its moving light band, the charge display and shot effects. Ammo pickups stay green across all finishes.
 - Compact ammo HUD on desktop and mobile, plus a six-round blaster magazine with magazine-swap reloads, reserve ammo, recoil, and fire-rate cooldown.
@@ -236,7 +236,7 @@ Common tuning options live in `config.js` under `window.ZOMVOX_CONFIG`. Edit tha
 
 ```js
 window.ZOMVOX_CONFIG = {
-  buildVersion: '2026.12.15.1',
+  buildVersion: '2026.12.15.3',
   initialSeed: 729641,
 
   environment: {
@@ -309,7 +309,11 @@ window.ZOMVOX_CONFIG = {
 
   comms: {
     dropIn: 'Clear {zombieTotal} infected on {islandName}, then return to the drop zone.',
-    extraction: ['Beacon live. Hold the drop zone for {extractionSeconds}s.', 'Head for the beacon. Hold for {extractionSeconds}s.'],
+    extraction: 'Get to extraction! Follow the cyan beacon at your drop zone.',
+    extractionHold: 'You’re in! Stay inside the green ring.',
+    extractionExit: 'Timer paused! Get back inside the cyan ring.',
+    extractionRevive: 'You’re back! Get to the cyan beacon to resume extraction.',
+    extractionFinal: 'Three seconds left! Stay in the ring!',
     huntComplete: ['Extraction confirmed. Good work.', 'Got you. Welcome back.'],
     bitten: ['You’re bitten. Break contact until you heal.', 'You took a bite. Keep your distance.'],
     recovered: ['You’re clear. Back to full strength.', 'Vitals steady. You’re good to go.'],
@@ -384,7 +388,7 @@ Procedural cue references:
 - Foley and ambience: `footstep`, `land`, `ambientMenu`, `ambientForest`, `ambientDunes`, `ambientRocky`, `ambientSwamp`, `ambientAshlands`, `ambientTundra`, `ambientDustfield`. Footsteps use lightweight heel/toe contacts, surface scuff, grit, splash, and ice/wood accents. Ambience includes procedural beds plus occasional biome/menu sweeteners, mixed below zombie voices so nearby threats stay readable.
 - Zombie voices: `zombieMoan` can use `assets/zombieMoan.mp3` with per-type playback speed/reverse behavior when configured in `config.js`; otherwise the procedural fallback is used.
 
-Mission Command uses an animated voxel portrait, text and the briefing sound. Supply a string, an array of rotating lines or an empty string to silence a cue. UAV reports count live contacts behind you at activation. Higher priority calls can interrupt chatter, and nearby brute or encirclement warnings have a shared 20-second cooldown.
+Mission Command uses an animated voxel portrait, text and the briefing sound. The five extraction calls cover the route to the cyan beacon, holding the green ring, a paused hold, revival outside the ring and the last three seconds. They remain visible on short landscape screens. Crossing the boundary updates the same transmission immediately, with a 1.8-second cooldown on its sound. Supply a string, an array of rotating lines or an empty string to silence a cue. UAV reports count live contacts behind you at activation. Higher priority calls can interrupt chatter, and nearby brute or encirclement warnings have a shared 20-second cooldown.
 
 ## Repository Layout
 
