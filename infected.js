@@ -8,6 +8,90 @@ const infectedGaits = {
   grey:    {stride:1.23, stance:.54, lift:.085, drag:.66, shift:.039, dip:.03,  lean:.024, arms:.24}
 };
 
+// Local animation envelopes for a change of floor. Flight and recovery
+// are in seconds. The root offset is in world units, independent of scale.
+const infectedSteps = {
+  normal:  {flight:.25, recover:.16, pop:.188, knee:.186, arms:.90, lean:.060, squat:.098, rebound:.016},
+  speedy:  {flight:.19, recover:.11, pop:.205, knee:.228, arms:.44, lean:.107, squat:.082, rebound:.012},
+  brute:   {flight:.29, recover:.22, pop:.106, knee:.165, arms:.30, lean:.081, squat:.122, rebound:.043},
+  spitter: {flight:.23, recover:.16, pop:.153, knee:.196, arms:.56, lean:.184, squat:.091, rebound:.013},
+  grey:    {flight:.33, recover:.21, pop:.095, knee:.093, arms:.36, lean:.046, squat:.060, rebound:.008}
+};
+
+function stepEase(t) {
+  t = Math.max(0,Math.min(1,t));
+  return t*t*(3-2*t);
+}
+
+// Observe accepted floor crossings, never the smoothed vertical position.
+// A block triggers once, even if the enemy then stops to attack on its lip.
+function advanceInfectedStep(e,dt,from,to,approaching) {
+  let step = e.terrainStep;
+  const change = from && to ? to-from : 0;
+  if (!step && !change && !approaching) return;
+  const style = infectedSteps[e.variant.kind];
+  if (change || !step) {
+    const preparing = step && !step.change && change > 0;
+    const lead = preparing ? step.lead : (e.walkCycle < .5 ? 1 : -1);
+    const prior = step && !preparing ? infectedStepPose(e) : null;
+    const flight = style.flight + Math.max(0,-change-1)*.045;
+    step = e.terrainStep = {change, floor:to, lead, flight, age:0, prior,
+      ready:preparing ? step.ready : 0};
+  }
+  if (!step.change) {
+    step.ready = Math.max(0,Math.min(1,step.ready + (approaching ? 1 : -1)*dt*12));
+    if (!step.ready) e.terrainStep = null;
+    return;
+  }
+  step.age += dt;
+  if (step.age >= .065) step.prior = null;
+  if (step.age >= step.flight + style.recover) e.terrainStep = null;
+}
+
+function infectedStepPose(e) {
+  const step = e.terrainStep;
+  if (!step) return null;
+  const {change,age,flight,lead,prior} = step;
+  const style = infectedSteps[e.variant.kind];
+  const down = change < 0;
+  const t = Math.min(1,age/flight);
+  const settle = Math.max(0,(age-flight)/style.recover);
+  const prep = step.ready*(1-stepEase(t*2.6));
+  // Hold the knees briefly at the crest, then plant the soles together.
+  const air = Math.sin(Math.PI*t*(down ? 1 : .62+.38*t));
+  const plant = stepEase((t-.52)/.48)*(1-stepEase(settle));
+  const landing = Math.sin(Math.PI*settle);
+  const compress = landing*(1-settle)*1.67;
+  const spring = Math.max(0,-Math.sin(settle*Math.PI*2));
+  const drive = Math.min(1,air*(down ? .42 : 1) + .6*prep);
+  const launch = step.ready*step.ready*(1-stepEase(t*1.6));
+  const push = Math.min(1,air*1.15 + .82*launch);
+  const depth = down ? 1+.1*(-change-1) : 1;
+  // Match the tread near contact without moving the simulation or letting
+  // a stopped enemy drift far from its hit region.
+  const correction = Math.max(-.18,Math.min(.18,step.floor-e.y));
+  const pose = {
+    offset: down
+      ? .125*Math.sin(Math.PI*Math.min(1,t*1.62)) + correction*plant
+      : Math.min(.225,style.pop*push*(1-.38*plant) + correction*plant),
+    knee: style.knee*drive,
+    lean: style.lean*(drive + compress*.68),
+    raise: style.arms*(drive + (down ? .28*air : 0)),
+    tuck: (down ? .14 : .135)*air,
+    reach: down ? .102*air : 0,
+    squat: style.squat*(.45*prep + depth*compress) - style.rebound*spring,
+    plant, lead
+  };
+  // Fast consecutive steps can interrupt the previous landing.
+  if (prior) {
+    const blend = stepEase(age/.065);
+    for (const key in pose) {
+      if (key !== 'lead') pose[key] = prior[key]+(pose[key]-prior[key])*blend;
+    }
+  }
+  return pose;
+}
+
 // Observe the displacement after steering, surface speed and collisions.
 // The walk clock never advances during a blocked move or an attack pause.
 function advanceInfectedWalk(e,dx,dz,dt) {
@@ -23,7 +107,7 @@ function advanceInfectedWalk(e,dx,dz,dt) {
   e.walkCycle = ((e.walkCycle ?? e.blinkSeed ?? 0) + distance/(gait.stride*e.variant.scale)) % 1;
 }
 
-function infectedWalk(kind,cycle,motion,seed,forward=1,lateral=0) {
+function infectedWalk(kind,cycle,motion,seed,forward=1,lateral=0,terrain=null) {
   const gait = infectedGaits[kind];
   const angle = (cycle-gait.stance*.5)*Math.PI*2;
   const weight = Math.cos(angle)*motion;
@@ -31,17 +115,25 @@ function infectedWalk(kind,cycle,motion,seed,forward=1,lateral=0) {
   const limp = seed < .5 ? -1 : 1;
   const dip = gait.dip*motion*(.5-.5*Math.cos(2*angle-.52));
   const shift = -gait.shift*weight;
-  const rise = gait.dip*.45*motion - dip + .022*(1-gait.drag)*limp*weight;
-  const lean = -gait.lean*motion + .021*swing;
+  const rise = gait.dip*.45*motion - dip + .022*(1-gait.drag)*limp*weight - (terrain?.squat ?? 0);
+  const lean = -gait.lean*motion + .021*swing - (terrain?.lean ?? 0);
   const arm = gait.arms*swing*forward + limp*motion*(1-gait.drag)*.15;
   function step(side) {
     const phase = (cycle + (side>0 ? .5 : 0)) % 1;
     const t = Math.max(0,(phase-gait.stance)/(1-gait.stance));
     // Constant backward travel cancels world motion in stance. During
     // recovery ease the foot forward and let the toe trail the knee.
-    const travel = gait.stride*motion*(phase-gait.stance*.5 - t*t*(3-2*t));
+    let travel = gait.stride*motion*(phase-gait.stance*.5 - t*t*(3-2*t));
     const arc = Math.sin(t*Math.PI);
-    const lift = gait.lift*arc*arc*motion*(side===limp ? gait.drag : 1);
+    let lift = gait.lift*arc*arc*motion*(side===limp ? gait.drag : 1);
+    if (terrain) {
+      const leading = side===terrain.lead;
+      const knee = terrain.knee;
+      // Fold the leading knee up, trail the other boot, then brace with
+      // both soles flat while the hips absorb the landing.
+      travel = travel*(1-knee*3.2-terrain.reach*4) + (leading ? -.93 : .74)*knee - terrain.reach;
+      lift = Math.max(lift*(1-terrain.plant),leading ? knee : terrain.tuck);
+    }
     return {x:side*.15-travel*lateral, z:travel*forward, lift,
       pitch:lift*(t-.64)*4.4*forward};
   }
@@ -92,7 +184,7 @@ function drawInfected(part, pose) {
   const shoulders = brute ? .56 : .44;
   const sides = [-1,1];
 
-  const walk = infectedWalk(kind,pose.cycle ?? seed,pose.motion ?? 0,seed,pose.forward,pose.lateral);
+  const walk = infectedWalk(kind,pose.cycle ?? seed,pose.motion ?? 0,seed,pose.forward,pose.lateral,pose.terrain);
   // Follow the pelvis and pitch the upper body about the belt. Move the
   // pivot of each existing joint as well as the geometry attached to it.
   const c = Math.cos(walk.lean), s = Math.sin(walk.lean);
@@ -104,7 +196,10 @@ function drawInfected(part, pose) {
 
   for (const side of sides) {
     infectedLeg(part,side,walk,cloth,near,mid);
-    const pitch = (side < 0 ? left : right) + side*.16*attack - side*walk.arm*(pose.armSwing ?? 1);
+    // Give attack cues priority over the balancing gesture.
+    const balance = pose.terrain
+      ? pose.terrain.raise*(side===pose.terrain.lead ? .78 : 1)*(1-warning)*(1-attack) : 0;
+    const pitch = (side < 0 ? left : right) + side*.16*attack - side*walk.arm*(pose.armSwing ?? 1) + balance;
     const armX = side * shoulders;
     const width = brute ? .29 : .214;
     box(armX,.71,-.02,width,.50,width,cloth,pitch,1.18,-.02);
@@ -245,5 +340,5 @@ function drawInfected(part, pose) {
   }
 }
 if (typeof module !== 'undefined') {
-  module.exports = Object.assign(drawInfected,{advanceInfectedWalk,infectedWalk,infectedGaits});
+  module.exports = Object.assign(drawInfected,{advanceInfectedWalk,infectedWalk,infectedGaits,advanceInfectedStep,infectedStepPose});
 }

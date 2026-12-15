@@ -317,7 +317,7 @@
     'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight',
     'Space', 'ShiftLeft', 'ShiftRight'
   ]);
-  const BUILD_VERSION = configString(CONFIG, 'buildVersion', '2026.12.14.14');
+  const BUILD_VERSION = configString(CONFIG, 'buildVersion', '2026.12.14.15');
   const COMMS_DROP_IN = configString(COMMS_CONFIG, 'dropIn', 'Clear {zombieTotal} infected on {islandName}, then return to the drop zone.');
   const COMMS_EXFIL = configString(COMMS_CONFIG, 'extraction', 'Follow the beacon. Hold the drop zone for {extractionSeconds} seconds.');
   const COMMS_HUNT_COMPLETE = configString(COMMS_CONFIG, 'huntComplete', 'Extraction confirmed. Ready for the next island?');
@@ -4151,8 +4151,17 @@
         const backingOff = e.retreat > 0;
         const oldX = e.x, oldZ = e.z;
         moved = moveEnemyToward(e, dx, dz, dist, dt, backingOff);
-        if (moved) advanceInfectedWalk(e,e.x-oldX,e.z-oldZ,dt);
+        if (moved) {
+          const sx=e.x-oldX, sz=e.z-oldZ;
+          advanceInfectedWalk(e,sx,sz,dt);
+          const from=floorHeights[pathIndex(oldX,oldZ)], to=floorHeights[pathIndex(e.x,e.z)];
+          // Briefly gather for the climb along the direction actually traveled.
+          const look=.10/Math.max(dt,.001);
+          const ahead=floorHeights[pathIndex(e.x+sx*look,e.z+sz*look)];
+          advanceInfectedStep(e,dt,from,to,ahead===to+1);
+        }
       }
+      if (!moved && e.terrainStep) advanceInfectedStep(e,dt,0,0,false);
       const moveTarget = moved ? 1 : 0;
       e.moveBlend = (e.moveBlend || 0) + (moveTarget - (e.moveBlend || 0)) * Math.min(1, dt * (moved ? 9 : 5));
       e.retreat = Math.max(0, (e.retreat || 0) - dt);
@@ -5604,7 +5613,8 @@
       if (e.dead || e.hp <= 0) continue;
       const stats = e.variant;
       const scale = stats.scale;
-      const x = e.x, y = e.y, z = e.z;
+      const terrain = infectedStepPose(e);
+      const x = e.x, y = e.y + (terrain?.offset ?? 0), z = e.z;
       // Rotated block-monster silhouette: it turns as it moves, so the eye face points at you.
       const yaw = e.face ?? Math.atan2(player.pos[0] - e.x, -(player.pos[2] - e.z));
       const bodyType = stats.bodyType || 10;
@@ -5618,7 +5628,11 @@
       const mouthOpen = winding || e.attackPose > 0 || e.mouthOpenTimer > 0;
       const moveBlend = Math.max(0, Math.min(1, e.moveBlend || 0));
       const playerDistance = Math.hypot(player.pos[0] - e.x, player.pos[2] - e.z);
-      if (playerDistance < 25) contact(liveContacts,x,e.y,z,.61*scale,.54*scale,.53);
+      if (playerDistance < 25) {
+        const floor = e.terrainStep?.floor ?? e.y;
+        const opacity = .53*Math.max(.24,1-.66*Math.abs(y-floor));
+        contact(liveContacts,x,floor,z,.61*scale,.54*scale,opacity);
+      }
       const reach = Math.max(0, Math.min(1, (6 - playerDistance) / 4));
       const attackProgress = 1 - Math.max(0, Math.min(1, (e.attackPose || 0) / .34));
       const attackReach = (e.attackPose || 0) > 0 ? Math.sin(attackProgress * Math.PI) : 0;
@@ -5633,7 +5647,7 @@
           w*scale, h*scale, d*scale, py*scale, pz*scale, pitch, yaw, material, localEye);
       drawInfected(box, {
         kind: stats.kind, skin: bodyType, eye: eyeType, seed: e.blinkSeed || 0,
-        distance: playerDistance / scale, cycle: e.walkCycle, motion: moveBlend,
+        distance: playerDistance / scale, cycle: e.walkCycle, motion: moveBlend, terrain,
         forward: e.walkForward, lateral: e.walkSide,
         armSwing: (1 - reach*.72)*(1 - warning)*(1 - attackReach),
         left: armPitch, right: armPitch, bend: elbowBend,
