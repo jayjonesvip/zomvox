@@ -1,9 +1,11 @@
-function createSkinUI({ dialog, stage, canvas, blaster, record, save, sound }) {
+function createSkinUI({ dialog, stage, canvas, blaster, record, save, sound, reloadDuration }) {
   const skins = ZomVoxHunts.skins;
   const $ = id => document.getElementById(id);
   const gallery = $('skinGallery');
   const equip = $('equipSkin');
   const spin = $('spinToggle');
+  const reload = $('previewReload');
+  const reloadLabel = reload.querySelector('span');
   const home = $('skinButton');
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   const lock = '<svg class="skinLock" viewBox="0 0 16 18" aria-hidden="true"><path d="M4 8V5a4 4 0 1 1 8 0v3" fill="none" stroke="currentColor" stroke-width="2.5"/><path fill="currentColor" fill-rule="evenodd" d="M1 7h14v10H1zM7 10h2v4H7z"/></svg>';
@@ -24,7 +26,24 @@ function createSkinUI({ dialog, stage, canvas, blaster, record, save, sound }) {
     blaster.setFinish(skin);
   }
 
+  let reloadStart = null;
+  function stopPreview() {
+    if (reloadStart === null) return;
+    reloadStart = null;
+    reload.removeAttribute('aria-disabled');
+    reload.style.removeProperty('--progress');
+    reloadLabel.textContent = 'Preview reload';
+  }
+  reload.onclick = () => {
+    if (reloadStart !== null) return;
+    reloadStart = performance.now() / 1000;
+    reload.setAttribute('aria-disabled', 'true');
+    reloadLabel.textContent = 'Reloading…';
+    sound('reloadStart');
+  };
+
   function inspect(skin) {
+    if (skin !== selected) stopPreview();
     selected = skin;
     blaster.setFinish(skin);
     const owned = skins.owned(record, skin);
@@ -92,6 +111,7 @@ function createSkinUI({ dialog, stage, canvas, blaster, record, save, sound }) {
     if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) dialog.close();
   };
   dialog.onclose = () => {
+    stopPreview();
     drag = null;
     document.body.prepend(canvas);
     refresh();
@@ -130,7 +150,18 @@ function createSkinUI({ dialog, stage, canvas, blaster, record, save, sound }) {
     preview(time) {
       if (spinning && lastTime) yaw += Math.min(.06, time - lastTime) * .43;
       lastTime = time;
-      blaster.preview(yaw, pitch);
+      let progress = null;
+      if (reloadStart !== null) {
+        progress = Math.max(0, (time - reloadStart) / reloadDuration);
+        if (progress >= 1) {
+          stopPreview();
+          sound('reloadDone');
+          progress = null;
+        } else {
+          reload.style.setProperty('--progress', progress);
+        }
+      }
+      blaster.preview(yaw, pitch, progress);
     }
   };
 }

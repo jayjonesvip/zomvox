@@ -71,6 +71,7 @@
 }
 #skinStage {
   grid-area: stage;
+  container-type: inline-size;
   position: relative;
   isolation: isolate;
   overflow: hidden;
@@ -82,7 +83,14 @@
   background: #081618;
 }
 #skinStage:active { cursor: grabbing; }
-#skinStage #game { pointer-events: none; position: absolute; width: 100%; height: 100%; inset: 0; }
+/* Leave more room for the controls when the preview is short. */
+#skinStage #game {
+  pointer-events: none;
+  position: absolute;
+  inset: 0 0 auto;
+  width: 100%;
+  height: min(100%, 120% - 64px);
+}
 #skinStage::before, #skinStage::after, .turntable {
   content: "";
   position: absolute;
@@ -109,24 +117,41 @@
   box-shadow: 0 0 0 5px #041616, 0 0 0 6px #ffffff39, 0 2px 19px #000;
   background: radial-gradient(#000d 12%,transparent 68%);
 }
-#rotateHint {
+.skinControls {
   position: absolute;
   z-index: 2;
-  left: 13px;
-  bottom: 12px;
-  font-size: 11px;
-  color: #b3cbc6;
+  inset: auto 9px 9px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   pointer-events: none;
 }
-#skinDialog #spinToggle {
-  position: absolute;
-  z-index: 2;
-  width: 44px;
-  bottom: 9px;
-  right: 9px;
-  background: #081414b5;
-}
+#skinDialog .skinControls button { pointer-events: auto; background: #081414dc; -webkit-tap-highlight-color: transparent; }
+#rotateHint { font-size: 11px; color: #b3cbc6; text-shadow: 0 1px 3px black; }
+#skinDialog #spinToggle { width: 44px; }
 #spinToggle svg { width: 16px; }
+#skinDialog #previewReload {
+  position: relative;
+  overflow: hidden;
+  width: 142px;
+  gap: 7px;
+  padding: 0 6px;
+}
+#previewReload svg { width: 17px; color: var(--finish); }
+#skinDialog #previewReload[aria-disabled="true"] { cursor: default; color: var(--finish); border-color: var(--finish); }
+#previewReload::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 3px;
+  background: var(--finish);
+  transform-origin: left;
+  transform: scaleX(var(--progress, 0));
+}
+@container (max-width: 305px) {
+  #rotateHint { display: none; }
+  #skinDialog #previewReload { width: 126px; font-size: 11px; }
+}
 #skinDetails { grid-area: details; min-height: 68px; }
 #skinName { margin: 0 0 4px; color: #fff; font-size: 21px; line-height: 1.1; font-weight: 950; }
 #skinGoal { color: #b9cec9; font-size: 12px; }
@@ -250,5 +275,5 @@
   #skinGallery .skinThumb { width: 94%; }
   #skinGallery .skinLock { top: 4px; right: 5px; }
   #skinDetails { min-height: 56px; }
-  #skinDialog #spinToggle { bottom: 4px; right: 4px; }
+  .skinControls { inset: auto 4px 4px; }
 }
