@@ -1,5 +1,7 @@
-function createHuntUI({ record, label, clock, url, legacy, sound }) {
+function createHuntUI({ record, label, clock, url, legacy, sound, save }) {
   const H = ZomVoxHunts;
+  const P = H.progress;
+  const art = ZomVoxArt;
   const $ = id => document.getElementById(id);
   const dialog = $('records');
   const daily = $('dailyHunt');
@@ -52,6 +54,129 @@ function createHuntUI({ record, label, clock, url, legacy, sound }) {
     }
   }
 
+  function openSection(id) {
+    for (const button of $('recordNav').children) {
+      const target = button.getAttribute('aria-controls');
+      button.setAttribute('aria-pressed', String(target === id));
+      $(target).hidden = target !== id;
+    }
+    $('recordPages').scrollTop = 0;
+  }
+
+  for (const button of $('recordNav').children) {
+    button.onclick = () => openSection(button.getAttribute('aria-controls'));
+  }
+
+  function renderMedals() {
+    const medals = P.medals(record);
+    $('medalTitle').textContent = 'Medals earned · ' + medals.filter(m => m.earned).length + ' / ' + medals.length;
+    $('medalList').innerHTML = medals.map((m,i) => `
+      <div class="medalRow ${m.earned ? 'earned' : ''}">
+        <div class="medalRibbon"><span>${art.medal(i)}</span></div>
+        <div class="medalInfo">
+          <div><strong>${m.name}</strong><b>${m.earned ? 'Earned' : m.value + ' / ' + m.target}</b></div>
+          <span>${m.task}</span>
+          <progress aria-label="${m.name}" value="${m.value}" max="${m.target}"></progress>
+        </div>
+      </div>`).join('');
+  }
+
+  function renderJournal() {
+    const islands = H.biomes;
+    const found = islands.reduce((n,key) => n + record.islands[key].finds.length, 0);
+    $('journalTitle').textContent = 'Artifact journal · ' + found + ' / ' + Object.values(P.artifacts).flat().length;
+    $('journalList').replaceChildren();
+    for (const key of islands) {
+      const { finds } = record.islands[key];
+      const group = document.createElement('section');
+      group.className = 'journalIsland';
+      group.innerHTML = `<div class="journalHeading"><strong>${label(key)}</strong><span>${finds.length} / 5</span></div>
+        <div class="finds"></div><div class="findCaption" aria-live="polite"></div>`;
+      const list = group.querySelector('.finds');
+      const caption = group.querySelector('.findCaption');
+      P.artifacts[key].forEach(([name, lore], index) => {
+        const collected = finds.includes(index);
+        const slot = document.createElement('button');
+        slot.type = 'button';
+        slot.disabled = !collected;
+        slot.setAttribute('aria-label', collected ? name : 'Undiscovered artifact ' + (index + 1));
+        slot.setAttribute('aria-pressed', 'false');
+        slot.innerHTML = art.artifact(key, index, collected);
+        slot.onclick = () => {
+          const open = slot.getAttribute('aria-pressed') !== 'true';
+          for (const other of list.children) other.setAttribute('aria-pressed', String(open && slot === other));
+          caption.replaceChildren();
+          if (open) {
+            const title = document.createElement('strong');
+            title.textContent = name;
+            caption.append(title, lore);
+          }
+        };
+        list.append(slot);
+      });
+      if (finds.length) list.children[finds[0]].click();
+      $('journalList').append(group);
+    }
+  }
+
+  function equipCrest() {
+    const key = record.crest;
+    const crest = $('islandCrest');
+    $('recordsButton').querySelector('.rankCrest').style.display = key ? 'none' : '';
+    crest.hidden = !key;
+    crest.innerHTML = key ? art.crest(key) : '';
+    crest.setAttribute('aria-label', key ? label(key) + ' mastery crest' : '');
+    for (const button of $('masteryList').querySelectorAll('button')) {
+      const active = button.dataset.crest === key;
+      button.setAttribute('aria-pressed', String(active));
+      button.textContent = active ? 'Equipped · Remove crest' : 'Equip ' + label(button.dataset.crest) + ' crest';
+    }
+  }
+  equipCrest();
+
+  function renderMastery() {
+    const list = $('masteryList');
+    list.replaceChildren();
+    let total = 0;
+    let featured = null;
+    let highest = -1;
+    for (const key of H.biomes) {
+      const { mastered, goals, percent } = P.mastery(record.islands[key]);
+      if (mastered) total++;
+      const entry = document.createElement('details');
+      entry.className = 'islandGoals' + (mastered ? ' mastered' : '');
+      entry.innerHTML = `<summary>
+        <span class="islandShield">${art.crest(key)}</span>
+        <span class="masteryBar"><strong>${label(key)}</strong>
+          <progress aria-label="${label(key)} mastery" value="${percent}" max="100"></progress></span>
+        <b>${percent}%</b><span class="expand" aria-hidden="true"></span>
+      </summary>
+      <ul>${goals.map(g => `<li class="${g.done ? 'complete' : ''}">
+        <span>${g.task}</span><b>${g.done ? '✓' : g.value + '/' + g.target}</b>
+      </li>`).join('')}</ul>`;
+      if (mastered) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.dataset.crest = key;
+        button.onclick = () => {
+          record.crest = record.crest === key ? null : key;
+          equipCrest();
+          save();
+        };
+        entry.append(button);
+      }
+      list.append(entry);
+      const priority = record.crest === key ? 101 : percent;
+      if (priority > highest) {
+        highest = priority;
+        featured = entry;
+      }
+    }
+    featured.open = true;
+    $('masteryTitle').textContent = 'Islands mastered · ' + total + ' / ' + H.biomes.length;
+    equipCrest();
+  }
+
   function records() {
     const r = record;
     const rank = H.rank(r.xp);
@@ -76,25 +201,29 @@ function createHuntUI({ record, label, clock, url, legacy, sound }) {
       ['Win streak', r.bestWins], ['Perfect runs', r.perfect],
       ['Daily streak', H.streak(r)], ['Best daily streak', r.bestDaily], ['Dailies won', Object.keys(r.days).length]
     ]);
-    $('relicProgress').textContent = 'Island relics · ' + islands.filter(i => i.relic).length + '/' + islands.length;
+    $('careerHighlights').textContent = r.sideWins + ' side missions completed · ' +
+      r.flawless + ' flawless extractions';
+    $('relicProgress').textContent = 'Island records';
     $('islandRows').replaceChildren();
     for (const name of H.biomes) {
       const i = r.islands[name];
       const row = $('islandRows').insertRow();
-      for (const value of [label(name), i.wins, i.time ? clock(i.time) : '—', grade(i.score), i.relic ? '◆' : '◇']) {
+      for (const value of [label(name), i.wins, i.time ? clock(i.time) : '—', grade(i.score), i.finds.length + '/5']) {
         row.insertCell().textContent = value;
       }
-      row.lastChild.setAttribute('aria-label', i.relic ? 'Found' : 'Missing');
     }
     $('goldOption').hidden = !r.gold;
     $('goldToggle').checked = r.goldOn;
     $('recordNote').textContent = (saved ? 'Records are saved on this device.' : 'Storage unavailable. Records last for this session.') +
       ' Daily Island resets at 00:00 UTC. ' + (legacy ? 'Earlier versions recorded ' + legacy + ' lives separately.' : '');
+    renderMedals();
+    renderJournal();
+    renderMastery();
+    openSection('statsPage');
     dialog.showModal();
-    $('recordPages').scrollTop = 0;
   }
 
-  function result(r, news, rewards) {
+  function result({ result: r, news, rewards, medals, mastered }) {
     const isDaily = r.day !== null;
     const name = label(r.biome) + ' Island';
     const streak = isDaily ? H.streak(record, r.day) : 0;
@@ -105,7 +234,7 @@ function createHuntUI({ record, label, clock, url, legacy, sound }) {
     report.hidden = false;
     $('huntDecisionOverlay').classList.add('hasReport');
     $('huntDecisionOverlay').classList.toggle('canBank', !!rewards.length);
-    $('huntDecisionOverlay').querySelector('.huntDecisionCard').scrollTop = 0;
+    report.scrollTop = 0;
     $('huntDecisionOverlay').querySelector('.briefingTopline').textContent = r.won ? 'Extraction complete' : 'Signal lost';
     $('gradeStamp').classList.toggle('failed', !r.won);
     $('gradeStamp').textContent = r.grade;
@@ -113,10 +242,29 @@ function createHuntUI({ record, label, clock, url, legacy, sound }) {
     $('reportIsland').textContent = (isDaily ? 'Daily · ' : '') + name + (streak ? ' · ' + streak + ' day streak' : '');
     $('recordNews').textContent = saved ? news.join(' · ') : 'Session only · Storage unavailable';
     grid('resultStats', stats);
-    const honors = [...r.badges];
+    const honors = r.badges.map(b => b === 'Deadeye' ? 'Sharp aim' : b === 'Untouchable' ? 'No damage' : b);
     if (r.crates) honors.push(r.crates + (r.crates === 1 ? ' crate' : ' crates'));
-    if (r.relic) honors.push(label(r.biome) + ' relic');
     $('commendations').textContent = honors.join(' · ');
+    $('unlocks').replaceChildren();
+    function unlock(icon, text) {
+      const item = document.createElement('span');
+      item.innerHTML = icon;
+      item.append(text);
+      $('unlocks').append(item);
+      honors.push(text);
+    }
+    if (r.relic) unlock(art.artifact(r.biome, r.artifact, true),
+      (r.newFind ? 'New · ' : '') + P.artifacts[r.biome][r.artifact][0]);
+    for (const medal of medals) unlock(art.medal(medal.icon), medal.name + ' medal');
+    if (mastered) unlock(art.crest(r.biome), label(r.biome) + ' crest unlocked');
+    const goal = P.objective(r);
+    $('sideResult').hidden = !goal;
+    if (goal) {
+      const detail = goal.done ? 'Complete · +' + rewards.sideXP + ' XP'
+        : goal.task + (goal.target > 1 ? ' · ' + goal.progress + '/' + goal.target : ' · Missed');
+      $('sideResult').textContent = goal.name + ' · ' + detail;
+      $('sideResult').classList.toggle('complete', goal.done);
+    }
     $('scoreInfo').hidden = $('copyResult').hidden = true;
     $('scoreButton').setAttribute('aria-expanded','false');
     const [win, accuracy, headshots, health, speed, revive] = r.points;
@@ -127,7 +275,8 @@ function createHuntUI({ record, label, clock, url, legacy, sound }) {
       : 'Extract to earn points. Reviving keeps the hunt and its statistics going.';
     const rank = H.rank(record.xp);
     const { base, length, bonus, firstDaily, lost, promoted } = rewards;
-    $('earnedXP').textContent = '+' + base + ' XP' + (promoted ? ' · Rank up' : '');
+    const totalXP = base + rewards.sideXP;
+    $('earnedXP').textContent = '+' + totalXP + ' XP' + (promoted ? ' · Rank up' : '');
     $('earnedRank').textContent = rankLabel(rank);
     $('earnedMeter').value = rank.progress;
     $('chainMessage').textContent = length
@@ -137,10 +286,13 @@ function createHuntUI({ record, label, clock, url, legacy, sound }) {
       : rank.remaining + ' XP until the next level';
     $('scoreInfo').textContent += ' XP = 2 per infected + 5 per crate + grade points.' +
       (isDaily ? ' First daily win adds 50 XP.' : ' Each extraction adds 25% up to 2×. Only the bonus is at risk.');
+    $('scoreInfo').textContent += ' Completing the optional mission adds ' + P.missionXP +
+      ' XP outside the multiplier. Skipping it never lowers your grade.';
     const lines = [isDaily ? 'ZomVox Daily · ' + H.dateLabel(r.day) : 'ZomVox · Frontier Hunt',
       name + ' · Grade ' + r.grade + ' · ' + r.score + '/100',
       stats.map(([key,value]) => key + ' ' + value).join(' · '), honors.join(' · '),
-      rankLabel(rank) + ' · +' + base + ' XP',
+      rankLabel(rank) + ' · +' + totalXP + ' XP',
+      goal?.done ? goal.name + ' · +' + rewards.sideXP + ' XP' : '',
       length ? 'Extraction chain · ' + length + ' · ' + factor(length) : '',
       streak ? 'Daily streak · ' + streak : '', url()];
     shareText = lines.filter(Boolean).join('\n');
