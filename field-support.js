@@ -5,6 +5,21 @@ const FieldSupport = (() => {
   const interval = 5;
   const duration = 30;
   const range = 16;
+  const reviveDistance = 15;
+
+  // Ground arrives in walking order from the beacon, so ties favor a shorter route.
+  function extractionDrop(ground, clear) {
+    let best = null;
+    let error = Infinity;
+    for (const spot of ground) {
+      const delta = Math.abs(spot.d - reviveDistance);
+      if (delta >= error || !clear(spot)) continue;
+      best = spot;
+      error = delta;
+      if (error === 0) break;
+    }
+    return best;
+  }
 
   function reward(kills) {
     if (kills <= 0 || kills % interval !== 0) return null;
@@ -83,7 +98,7 @@ const FieldSupport = (() => {
     };
   }
 
-  return { interval, duration, reward, tick, scan, createRadar };
+  return { interval, duration, reward, tick, scan, createRadar, reviveDistance, extractionDrop };
 })();
 
 if (typeof module !== 'undefined') module.exports = FieldSupport;
