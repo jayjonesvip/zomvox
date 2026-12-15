@@ -159,16 +159,6 @@
   .commandKicker{ color:#9df57c; font-size:12px; font-weight:1000; letter-spacing:.22em; text-transform:uppercase; margin-bottom:7px; text-shadow:0 0 14px rgba(145,243,110,.42); }
   #commandBannerTitle{ color:#ffe66d; font-size:clamp(22px,2.7vw,30px); font-weight:1000; line-height:.95; text-transform:uppercase; text-shadow:0 0 22px rgba(255,219,76,.38),0 3px 0 rgba(0,0,0,.7); }
   #commandBannerBody{ color:#eef7df; font-size:clamp(10px,1.25vw,13px); font-weight:900; letter-spacing:.06em; text-transform:uppercase; margin-top:7px; text-shadow:0 2px 0 rgba(0,0,0,.62); }
-  .radioComms{ pointer-events:none; position:fixed; left:50%; top:76px; width:min(420px, 54vh, calc(100vw - 30px)); transform:translateX(-50%) translateY(-10px); z-index:23; display:flex; align-items:center; justify-content:center; gap:10px; opacity:0; visibility:hidden; transition:opacity .16s ease, visibility .16s ease, transform .16s ease; }
-  .radioComms[hidden]{ display:none; }
-  .radioComms.show{ opacity:.92; visibility:visible; transform:translateX(-50%) translateY(0); }
-  .radioCommsAvatar{ width:64px; height:64px; flex:0 0 auto; image-rendering:pixelated; filter:drop-shadow(0 5px 0 rgba(0,0,0,.62)) drop-shadow(0 0 15px rgba(122,221,255,.32)) saturate(.85); opacity:.88; }
-  .radioCommsBubble{ position:relative; min-height:56px; flex:1 1 auto; padding:10px 13px 10px 16px; border:1px solid rgba(144,225,255,.56); border-radius:8px; overflow:hidden; background:linear-gradient(180deg, rgba(8,22,28,.76), rgba(3,10,14,.72)); box-shadow:0 16px 44px rgba(0,0,0,.46), inset 0 1px 0 rgba(255,255,255,.13), inset 0 0 26px rgba(120,220,255,.12), 0 0 26px rgba(122,221,255,.18); animation:radioCommsFlicker .46s steps(2,end) infinite; backdrop-filter:blur(2px); }
-  .radioCommsBubble::before{ content:""; position:absolute; left:-8px; top:23px; width:14px; height:14px; transform:rotate(45deg); border-left:1px solid rgba(144,225,255,.56); border-bottom:1px solid rgba(144,225,255,.56); background:rgba(8,22,28,.76); }
-  .radioCommsBubble::after{ content:""; pointer-events:none; position:absolute; inset:0; opacity:.32; background:repeating-linear-gradient(0deg, rgba(255,255,255,.18) 0 1px, transparent 1px 4px), repeating-linear-gradient(90deg, rgba(116,222,255,.13) 0 1px, transparent 1px 11px); mix-blend-mode:screen; animation:radioScan .7s linear infinite; }
-  .radioCommsKicker{ position:relative; z-index:1; color:#9eeaff; font-size:10px; font-weight:1000; letter-spacing:.18em; line-height:1; text-transform:uppercase; margin-bottom:5px; text-shadow:0 0 12px rgba(120,220,255,.54); }
-  #radioCommsText{ position:relative; z-index:1; color:#e9fbff; font-size:13px; line-height:1.18; font-weight:900; text-transform:uppercase; text-shadow:0 0 10px rgba(120,220,255,.45), 0 2px 0 rgba(0,0,0,.74); }
-  @keyframes radioScan{ from{ transform:translateY(-6px); } to{ transform:translateY(6px); } }
   @keyframes radioCommsFlicker{ 0%,100%{ filter:brightness(1); } 50%{ filter:brightness(1.16) contrast(1.08); } }
   #huntDecisionOverlay{ position:fixed; inset:0; z-index:24; display:flex; align-items:center; justify-content:center; padding:20px; opacity:0; visibility:hidden; transition:opacity .18s ease, visibility .18s ease; }
   #huntDecisionOverlay[hidden]{ display:none; }
@@ -389,11 +379,6 @@
     #commandBanner{ width:min(330px, 58vh, calc(100vw - 28px)); padding:12px 14px; }
     #commandBannerTitle{ font-size:22px; }
     #commandBannerBody{ font-size:10px; line-height:1.15; }
-    .radioComms{ top:62px; width:min(330px, 62vh, calc(100vw - 24px)); gap:8px; }
-    .radioCommsAvatar{ width:50px; height:50px; }
-    .radioCommsBubble{ min-height:48px; padding:8px 10px 8px 13px; }
-    .radioCommsKicker{ font-size:8px; margin-bottom:4px; }
-    #radioCommsText{ font-size:10px; line-height:1.15; }
     #disableOverlay{ bottom:16%; width:min(330px, calc(100vw - 32px)); padding:8px 10px; }
     .disableTitle{ font-size:11px; margin-bottom:6px; }
     .disableBar{ height:10px; }

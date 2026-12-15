@@ -62,7 +62,8 @@ ZomVox is listed on [IGDB](https://www.igdb.com/) and [DEAD.ARMY](https://dead.a
 - Compact ammo HUD on desktop and mobile, plus a six-round blaster magazine with magazine-swap reloads, reserve ammo, recoil, and fire-rate cooldown.
 - Camo ammo pickups that add six rounds at a time, plus low-ammo mercy caches when reserve ammo hits zero.
 - Flat silver C4 proximity charges with blinking red dots, yellow hazard strips, one starting charge, and rare zombie drops.
-- Blue-accent perk crates awarded every five kills in one spawn; equipped perks persist for the current browser session, never repeat, and convert to C4 drops after all perks are equipped.
+- Streak rewards every five kills per life. Ammo drops at 5, 20, 35 and every five after 40. Blue session perk crates drop at 10 and 25, converting to C4 if all perks are already equipped. Rare chest perks are unchanged.
+- At 15 and 40 the UAV runs automatically for 30 seconds. The arrow always points up. Red squares show infected within 16 blocks, including behind you. The ring turns amber with five seconds left. At 30 the pickup radius doubles for 30 seconds. No extra touch controls are needed.
 - Zombie spawning, ground-emerge entrances, pursuit steering around water/trees, attack cooldowns, retreat steps after attacks, deaths, combat popups, and pickup drops.
 - Infected share a route map and spread out as they approach. Runners flank, brutes have a longer windup, and grey stalkers move faster behind the player.
 - Glowing eyes and raised arms signal attacks. Step out of reach to dodge a bite. Spitters launch visible bile that stops on solid terrain.
@@ -198,7 +199,7 @@ Common tuning options live in `config.js` under `window.ZOMVOX_CONFIG`. Edit tha
 
 ```js
 window.ZOMVOX_CONFIG = {
-  buildVersion: '2026.12.14.15',
+  buildVersion: '2026.12.14.16',
   initialSeed: 729641,
 
   environment: {
@@ -271,16 +272,24 @@ window.ZOMVOX_CONFIG = {
 
   comms: {
     dropIn: 'Clear {zombieTotal} infected on {islandName}, then return to the drop zone.',
-    extraction: 'Follow the beacon. Hold the drop zone for {extractionSeconds} seconds.',
-    huntComplete: 'Extraction confirmed. Ready for the next island?',
-    bitten: 'You’ve been bitten. Avoid another bite until you recover.',
-    recovered: 'You are at full strength. Complete your objective.',
+    extraction: ['Beacon live. Hold the drop zone for {extractionSeconds}s.', 'Head for the beacon. Hold for {extractionSeconds}s.'],
+    huntComplete: ['Extraction confirmed. Good work.', 'Got you. Welcome back.'],
+    bitten: ['You’re bitten. Break contact until you heal.', 'You took a bite. Keep your distance.'],
+    recovered: ['You’re clear. Back to full strength.', 'Vitals steady. You’re good to go.'],
     death: 'Can you hear me? Do you want to keep going?',
-    fewMore: 'Just a few more.',
-    lowHealth: 'Retreat and treat your wounds.',
-    longRange: 'Nice shot.',
+    postRevival: ['There you are. I’ve got your signal.', 'Back on my screen. Stay with me.'],
+    fewMore: ['Almost clear. Stay sharp.', 'Just a few more.'],
+    lastOne: ['One more for the beacon.', 'One to go. Then get out.'],
+    lowHealth: 'Vitals critical. Get clear.',
+    longRange: ['Nice shot.', 'Saw that one from here.'],
     ammoCache: 'Ammo cache marked nearby.',
-    c4Combo: 'Good detonation.'
+    c4Combo: 'Good detonation.',
+    uav: ['UAV online.\nScanning for infected.', 'Eyes up.\nYou’ve got radar for 30s.'],
+    uavRear: 'UAV online.\nOne behind you.',
+    uavPair: 'UAV online.\nTwo behind you.',
+    uavGroup: 'UAV online.\nGroup behind you.',
+    brute: ['Brute close by. Keep moving.', 'Watch that brute.'],
+    surrounded: ['They’re closing in. Find a gap.', 'You’re surrounded. Move!']
   }
 };
 ```
@@ -338,7 +347,7 @@ Procedural cue references:
 - Foley and ambience: `footstep`, `land`, `ambientMenu`, `ambientForest`, `ambientDunes`, `ambientRocky`, `ambientSwamp`, `ambientAshlands`, `ambientTundra`, `ambientDustfield`. Footsteps use lightweight heel/toe contacts, surface scuff, grit, splash, and ice/wood accents. Ambience includes procedural beds plus occasional biome/menu sweeteners, mixed below zombie voices so nearby threats stay readable.
 - Zombie voices: `zombieMoan` can use `assets/zombieMoan.mp3` with per-type playback speed/reverse behavior when configured in `config.js`; otherwise the procedural fallback is used.
 
-Mission command lines are visual radio comms toasts in the HUD instead of browser text-to-speech, so they stay readable and consistent across devices.
+Mission Command uses an animated voxel portrait, text and the briefing sound. Supply a string, an array of rotating lines or an empty string to silence a cue. UAV reports count live contacts behind you at activation. Higher priority calls can interrupt chatter, and nearby brute or encirclement warnings have a shared 20-second cooldown.
 
 ## Repository Layout
 
@@ -363,6 +372,7 @@ Mission command lines are visual radio comms toasts in the HUD instead of browse
 |-- landscape.js
 |-- remnants.js
 |-- weather.js
+|-- field-support.js
 |-- hunts.js
 |-- hunt-ui.js
 |-- hunts.css
@@ -391,6 +401,7 @@ Mission command lines are visual radio comms toasts in the HUD instead of browse
 - `landscape.js` builds the surface texture, terrain occlusion and contact shadows.
 - `remnants.js` draws the small scenes on each island.
 - `weather.js` renders moving weather particles and adjusts sky color during passing weather.
+- `field-support.js` handles streak rewards, nearby infected and the UAV display.
 - `hunts.js` contains the daily selection, loot rolls, scoring and record rules.
 - `hunt-ui.js` and `hunts.css` render the daily menu, report, sharing and career views.
 - `blaster.js` draws and animates the first-person model and charge meter.

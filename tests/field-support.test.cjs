@@ -1,0 +1,69 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const H = require('../hunts.js');
+const S = require('../field-support.js');
+
+const player = { pos: [10, 2, 10], yaw: 0 };
+const infected = (dx, dz, extra) => ({ x: 10 + dx, y: 2, z: 10 + dz, hp: 1, emerge: 1, ...extra });
+
+test('per-life milestones limit session perk drops and stay useful during extraction', () => {
+  const earned = [];
+  for (let kills = 0; kills <= 50; kills++) {
+    const reward = S.reward(kills);
+    if (reward) earned.push([kills, reward]);
+  }
+  assert.deepEqual(earned, [
+    [5, 'supplies'], [10, 'perk'], [15, 'uav'], [20, 'supplies'],
+    [25, 'perk'], [30, 'magnet'], [35, 'supplies'], [40, 'uav'],
+    [45, 'supplies'], [50, 'supplies']
+  ]);
+});
+
+test('regular and daily hunts get independent timers using only elapsed game time', () => {
+  const a = H.start('forest', 30);
+  const b = H.start('dustfield', 40, 12345);
+  a.uav = S.duration;
+  S.tick(a, 25);
+  assert.equal(a.uav, 5);
+  assert.equal(b.uav, 0);
+  a.magnet = S.duration;
+  S.tick(a, 5);
+  assert.equal(a.uav, 0);
+  assert.equal(a.magnet, 25);
+  S.tick(a, 30);
+  assert.equal(a.magnet, 0);
+  assert.equal(a.uav, 0);
+});
+
+test('scope follows the camera through all four headings', () => {
+  for (const [yaw, x, z] of [[0, 0, 6], [Math.PI/2, 6, 0], [Math.PI, 0, -6], [-Math.PI/2, -6, 0]]) {
+    const result = S.scan({ ...player, yaw }, [
+      infected(x,z), infected(-z,x), infected(-x,-z), infected(z,-x)
+    ]);
+    assert.equal(result.behind, 1);
+    const [front, right, back, left] = result.contacts;
+    assert.ok(front.y < 56 && right.x > 56 && back.y > 56 && left.x < 56);
+  }
+});
+
+test('rear callouts count only living, emerged contacts in the 16-block radius', () => {
+  const result = S.scan(player, [
+    infected(0,-16), infected(0,-16.1), infected(12,-12), infected(0,-4,{ hp:0 }),
+    infected(-4,-6,{ dead:true }), infected(0,-5,{ emerge:.99 }), infected(1,0)
+  ]);
+  assert.equal(result.behind, 1);
+  assert.equal(result.contacts.length, 2);
+  for (const {x,y} of result.contacts) {
+    const radius = Math.hypot(x - 56, y - 56);
+    assert.ok(radius >= 10 && radius <= 46);
+  }
+});
+
+test('warnings require nearby threats at a similar height on three sides or a close brute', () => {
+  const brute = { variant: { kind: 'brute' } };
+  assert.equal(S.scan(player, [infected(0,9,brute),infected(1,0,{ ...brute, y:9 })]).warning, null);
+  assert.equal(S.scan(player, [infected(0,7,brute)]).warning, 'brute');
+  const crowd = [infected(1,4), infected(-1,3), infected(-4,0)];
+  assert.equal(S.scan(player, crowd).warning, null);
+  assert.equal(S.scan(player, [...crowd, infected(1,-4,brute)]).warning, 'surrounded');
+});

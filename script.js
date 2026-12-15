@@ -144,7 +144,9 @@
   const PICKUP_CONFIG = configSection('pickups');
   const TIMER_CONFIG = configSection('timers');
   const COMMS_CONFIG = configSection('comms');
-  const STREAK_REWARD_KILLS = 5;
+  const STREAK_REWARD_KILLS = FieldSupport.interval;
+  const STREAK_LABELS = { perk: 'Perk', supplies: 'Ammo', uav: 'UAV', magnet: 'Magnet' };
+  const renderRadar = FieldSupport.createRadar($('uavHud'));
   const PICKUP_MAGNET_RADIUS = 4.2;
   const KILL_CONFIRM_MESSAGES = ['INFECTED DOWN', 'CLEAN HIT', 'TARGET DROPPED', 'THREAT CLEARED'];
 
@@ -317,19 +319,7 @@
     'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight',
     'Space', 'ShiftLeft', 'ShiftRight'
   ]);
-  const BUILD_VERSION = configString(CONFIG, 'buildVersion', '2026.12.14.15');
-  const COMMS_DROP_IN = configString(COMMS_CONFIG, 'dropIn', 'Clear {zombieTotal} infected on {islandName}, then return to the drop zone.');
-  const COMMS_EXFIL = configString(COMMS_CONFIG, 'extraction', 'Follow the beacon. Hold the drop zone for {extractionSeconds} seconds.');
-  const COMMS_HUNT_COMPLETE = configString(COMMS_CONFIG, 'huntComplete', 'Extraction confirmed. Ready for the next island?');
-  const COMMS_BITTEN = configString(COMMS_CONFIG, 'bitten', 'You’ve been bitten. Avoid another bite until you recover.');
-  const COMMS_RECOVERED = configString(COMMS_CONFIG, 'recovered', 'You are at full strength. Complete your objective.');
-  const COMMS_DEATH = configString(COMMS_CONFIG, 'death', 'Can you hear me? Do you want to keep going?');
-  const COMMS_POST_REVIVAL = configString(COMMS_CONFIG, 'postRevival', 'Glad you are back. Focus on the objective.');
-  const COMMS_FEW_MORE = configString(COMMS_CONFIG, 'fewMore', 'Just a few more.');
-  const COMMS_LOW_HEALTH = configString(COMMS_CONFIG, 'lowHealth', 'Retreat and treat your wounds.');
-  const COMMS_LONG_RANGE = configString(COMMS_CONFIG, 'longRange', 'Nice shot.');
-  const COMMS_AMMO_CACHE = configString(COMMS_CONFIG, 'ammoCache', 'Ammo cache marked nearby.');
-  const COMMS_C4_COMBO = configString(COMMS_CONFIG, 'c4Combo', 'Good detonation.');
+  const BUILD_VERSION = configString(CONFIG, 'buildVersion', '2026.12.14.16');
   let lastFrame = performance.now();
   const cycleStartedAt = performance.now();
   let fpsAvg = 60;
@@ -405,6 +395,7 @@
     commandBannerTimer: 0,
     toastLockTimer: 0,
     fewMoreVoicePlayed: false,
+    lastOneVoicePlayed: false,
     lowHealthVoicePlayed: false,
     longRangeVoicePlayed: false,
     bittenVoicePlayed: false
@@ -499,7 +490,14 @@
   setPlayerMagSize(MAG_SIZE, true);
 
   let toastTimer = null;
-  let radioCommsTimer = null;
+  let radioCommsTimer, delayedRadioTimer;
+  let radioPriority = 0, quietUntil = 0, nextWarning = 0;
+  const radioLines = new Map();
+  const priorities = {
+    death: 6, huntComplete: 6, extraction: 5, bitten: 4, lowHealth: 4,
+    uav: 3, uavRear: 3, uavPair: 3, uavGroup: 3, dropIn: 3,
+    lastOne: 2, postRevival: 2, recovered: 2, ammoCache: 2
+  };
 
   function showToast(message, priority = false, tone = '') {
     if (!priority && mission.toastLockTimer > 0) return;
@@ -519,34 +517,48 @@
     mission.commandBannerTimer = duration;
   }
 
-  function showRadioComms(message, duration = 3.4) {
-    if (!radioComms || !radioCommsText) return;
-    if (!message) return;
+  function showRadioComms(key, duration = 3.4) {
+    const lines = COMMS_CONFIG[key];
+    if (!radioComms || !radioCommsText || !lines) return false;
+    const priority = priorities[key] || 1;
+    if (priority <= radioPriority || (priority === 1 && performance.now() < quietUntil)) return false;
+    const index = radioLines.get(key) || 0;
+    const message = formatCommsMessage(Array.isArray(lines) ? lines[index % lines.length] : lines);
+    if (!message) return false;
+    radioLines.set(key, index + 1);
+    radioPriority = priority;
+    quietUntil = performance.now() + (duration + 4) * 1000;
+    radioComms.classList.toggle('urgent', ['lowHealth', 'bitten', 'brute', 'surrounded'].includes(key));
     sound('briefing');
     radioCommsText.textContent = message;
     radioComms.hidden = false;
     radioComms.classList.add('show');
     clearTimeout(radioCommsTimer);
     radioCommsTimer = setTimeout(() => {
+      radioPriority = 0;
       radioComms.classList.remove('show');
       setTimeout(() => {
         if (!radioComms.classList.contains('show')) radioComms.hidden = true;
       }, 180);
     }, duration * 1000);
+    return true;
   }
 
   function hideRadioComms() {
+    radioPriority = quietUntil = 0;
+    clearTimeout(delayedRadioTimer);
     if (!radioComms) return;
     clearTimeout(radioCommsTimer);
     radioComms.classList.remove('show');
     radioComms.hidden = true;
   }
 
-  function showRadioCommsLater(message, duration = 3.4, delayMs = 1500) {
-    if (!message) return;
-    setTimeout(() => {
+  function showRadioCommsLater(key, duration = 3.4, delayMs = 1500) {
+    if (!key) return;
+    clearTimeout(delayedRadioTimer);
+    delayedRadioTimer = setTimeout(() => {
       if (deathState.active || worldRebuildState.active || extractionState.active || isMenuOpen()) return;
-      showRadioComms(message, duration);
+      showRadioComms(key, duration);
     }, Math.max(0, delayMs));
   }
 
@@ -622,12 +634,18 @@
     const rawStep = player.lifeKills % STREAK_REWARD_KILLS;
     const showReady = streakHudFlashTimer > 0;
     const step = showReady ? STREAK_REWARD_KILLS : rawStep;
-    streakText.textContent = 'Streak ' + step + '/' + STREAK_REWARD_KILLS;
+    const milestone = player.lifeKills - rawStep + (showReady ? 0 : STREAK_REWARD_KILLS);
+    const label = STREAK_LABELS[FieldSupport.reward(milestone)];
+    streakText.textContent = label + ' ' + step + '/' + STREAK_REWARD_KILLS;
     streakFill.style.width = ((step / STREAK_REWARD_KILLS) * 100).toFixed(1) + '%';
     streakHud.classList.toggle('ready', showReady);
   }
 
   function resetLifeStats() {
+    hideRadioComms();
+    nextWarning = (attempt?.seconds || 0) + 8;
+    if (attempt) attempt.uav = 0;
+    streakHudFlashTimer = 0;
     player.lifeKills = 0;
     player.lifeHeadshots = 0;
     player.lifeLongestShot = 0;
@@ -1002,7 +1020,7 @@
         player.woundRecoveryDuration = 0;
         mission.bittenVoicePlayed = false;
         triggerRecoveredCelebration();
-        showRadioComms(COMMS_RECOVERED, 4.2);
+        showRadioComms('recovered', 4.2);
         document.documentElement.style.removeProperty('--woundAlpha');
       }
     }
@@ -1460,32 +1478,43 @@
   }
 
   function maybeVoiceFewMore() {
-    if (mission.fewMoreVoicePlayed || mission.phase !== PHASE_ZOMBIE_THREAT) return;
+    if (mission.phase !== PHASE_ZOMBIE_THREAT) return;
     const remaining = currentInfectedGoal() - player.kills;
-    if (remaining > 0 && remaining <= 3) {
+    if (remaining === 1 && !mission.lastOneVoicePlayed) {
+      mission.lastOneVoicePlayed = true;
+      showRadioComms('lastOne', 2.3);
+    } else if (remaining > 1 && remaining <= 3 && !mission.fewMoreVoicePlayed) {
       mission.fewMoreVoicePlayed = true;
-      showRadioComms(COMMS_FEW_MORE);
+      showRadioComms('fewMore');
     }
+  }
+
+  function updateFieldWarning() {
+    if (!attempt || mission.phase !== PHASE_ZOMBIE_THREAT || !isGameLive() ||
+        mission.insertionActive || radioPriority || attempt.seconds < nextWarning) return;
+    const { warning } = FieldSupport.scan(player, enemies);
+    const sent = warning && showRadioComms(warning, 2.5);
+    nextWarning = attempt.seconds + (sent ? 20 : .3);
   }
 
   function maybeVoiceBitten() {
     if (mission.bittenVoicePlayed || deathState.active || player.health <= 0) return;
     mission.bittenVoicePlayed = true;
-    showRadioComms(COMMS_BITTEN, 4.4);
+    showRadioComms('bitten', 4.4);
   }
 
   function maybeVoiceLowHealth() {
     if (mission.lowHealthVoicePlayed || deathState.active || player.health <= 0) return;
     if (player.health <= STARTING_HEALTH * .33) {
       mission.lowHealthVoicePlayed = true;
-      showRadioComms(COMMS_LOW_HEALTH, 4.2);
+      showRadioComms('lowHealth', 4.2);
     }
   }
 
   function maybeVoiceLongRangeKill(dist) {
     if (mission.longRangeVoicePlayed || dist < LONG_RANGE_KILL_DIST) return;
     mission.longRangeVoicePlayed = true;
-    showRadioComms(COMMS_LONG_RANGE);
+    showRadioComms('longRange');
   }
 
   function isGameLive() {
@@ -2733,7 +2762,6 @@
   }
 
   function updateCrates(dt) {
-    attempt.magnet = Math.max(0, attempt.magnet - dt);
     for (const box of crates) {
       if (box.opened) {
         box.opened = Math.min(1, box.opened + dt * 3);
@@ -2835,10 +2863,22 @@
     return null;
   }
 
-  function spawnKillStreakPerk(enemy, streak = 5) {
+  function spawnStreakReward(enemy, streak, reward) {
+    if (attempt && reward === 'uav') {
+      attempt.uav = FieldSupport.duration;
+      const { behind } = FieldSupport.scan(player, enemies);
+      const cue = ['uav', 'uavRear', 'uavPair'][behind] || 'uavGroup';
+      showRadioComms(cue, 3);
+      return true;
+    }
+    if (attempt && reward === 'magnet') {
+      attempt.magnet = FieldSupport.duration;
+      popMessage('2× PICKUP · 30s', 'pickup perk small');
+      return true;
+    }
+
     const x = enemy ? enemy.x : player.pos[0];
     const z = enemy ? enemy.z : player.pos[2];
-    const perkId = nextPerkId(x, z);
 
     // Streak rewards should feel earned at the latest corpse. If that block
     // is water, a steep edge, or otherwise blocked, walk outward around the
@@ -2846,6 +2886,13 @@
     const spot = findPickupSpotNear(x, z, 5) || findPickupSpotNear(player.pos[0], player.pos[2], 6);
     if (!spot) return false;
 
+    if (reward !== 'perk') {
+      if (!spawnPickupAt(spot.px, spot.py, spot.pz, 'ammo')) return false;
+      popMessage(streak + ' STREAK · AMMO', 'pickup small');
+      return true;
+    }
+
+    const perkId = nextPerkId(x, z);
     if (!perkId) {
       pickups.push({
         x: spot.px + .5,
@@ -2910,7 +2957,7 @@
     if (!spot) return;
     spawnPickupAt(spot.x, spot.y, spot.z, 'ammo');
     popMessage('AMMO CACHE', 'pickup small');
-    showRadioComms(COMMS_AMMO_CACHE, 3.8);
+    showRadioComms('ammoCache', 3.8);
     trackGameEvent('ammo_cache_spawned', {
       reserve: player.reserve,
       mag: player.mag
@@ -3733,7 +3780,7 @@
     player.grounded = true;
     sound('land', 1, 1, { surface: playerAudioSurface(), gait: 'land' });
     popMessage(chain ? 'CHAIN ' + (chain.length + 1) + ' · ' + H.multiplier(chain.length + 1) + '× XP' : 'TOUCHDOWN', 'pickup small');
-    showRadioComms(formatCommsMessage(COMMS_DROP_IN), 4.8);
+    showRadioComms('dropIn', 4.8);
     window.ZomVoxAnalytics?.levelStart(currentLocationLabel(), analyticsContext({
       hunt_number: analyticsState.huntStarts
     }));
@@ -4229,7 +4276,7 @@
         recovery_seconds: Math.round(player.woundRecoveryDuration || 0)
       });
       woundGaspTimer = Math.min(woundGaspTimer || 999, 1.2 + Math.random() * 1.8);
-      maybeVoiceBitten();
+      if (biteDamage) maybeVoiceBitten();
       maybeVoiceLowHealth();
       sound('hurt');
     }
@@ -4239,6 +4286,7 @@
     if (deathState.active || worldRebuildState.active) return;
     clearMovementInput();
     deathState.active = true;
+    hideRadioComms();
     deathState.timer = 0;
     deathState.ready = false;
     deathState.fadeStarted = false;
@@ -4303,7 +4351,7 @@
     if (!deathState.decisionShown && deathState.timer >= .55) {
       deathState.decisionShown = true;
       deathState.decisionActive = true;
-      showRadioDecisionPrompt('Signal Check', 'Do you want to keep going?', COMMS_DEATH, 6.4);
+      showRadioDecisionPrompt('Signal Check', 'Do you want to keep going?', 'death', 6.4);
     }
     if (!deathState.reviving) return;
     deathState.reviveTimer += dt;
@@ -4384,7 +4432,7 @@
     });
     showToast('Revived at the drop zone.');
     trackGameEvent('player_revived');
-    showRadioCommsLater(formatCommsMessage(COMMS_POST_REVIVAL), 4.2, 1500);
+    showRadioCommsLater('postRevival', 4.2, 1500);
     requestPointerLockAfterUi();
   }
 
@@ -4648,17 +4696,18 @@
       kill_streak: streak,
       remaining: Math.max(0, currentInfectedGoal() - player.kills)
     });
-    let perkRewardKill = false;
-    if (streak > 0 && streak % STREAK_REWARD_KILLS === 0) {
+    const reward = FieldSupport.reward(streak);
+    let rewarded = false;
+    if (reward) {
       triggerStreakHudReward();
-      perkRewardKill = spawnKillStreakPerk(enemy, streak);
+      rewarded = spawnStreakReward(enemy, streak, reward);
     }
     lastKillTime = performance.now() / 1000;
     killComboCount = streak;
     sound('kill');
     maybeVoiceFewMore();
     checkHordeLevel();
-    if (!perkRewardKill) spawnEnemyDrop(enemy);
+    if (!rewarded) spawnEnemyDrop(enemy);
     return true;
   }
 
@@ -4848,7 +4897,7 @@
     });
     if (killed) {
       if (killed >= 2) popMessage('BLAST x' + killed, 'combo');
-      if (killed >= 4) showRadioComms(COMMS_C4_COMBO, 3.8);
+      if (killed >= 4) showRadioComms('c4Combo', 3.8);
       showToast('C4 blast cleared ' + killed + ' infected.');
       checkMissionCompletion();
     }
@@ -5297,7 +5346,7 @@
       active_perks: activePerkNames().length
     });
     sound('objectiveClear');
-    showRadioComms(formatCommsMessage(COMMS_HUNT_COMPLETE), .85);
+    showRadioComms('huntComplete', .85);
     beginHuntCompleteDecision();
   }
 
@@ -5312,7 +5361,7 @@
     }
     mission.zoneMarkers = buildZoneMarkers(mission.landingZone);
     nextSpawnTimer = Math.min(nextSpawnTimer, 1);
-    showRadioComms(formatCommsMessage(COMMS_EXFIL), 4.6);
+    showRadioComms('extraction', 4.6);
   }
 
   function spawnThrownPickup(x, y, z, kind, angle, force = 4.2) {
@@ -5354,7 +5403,10 @@
     lastObjectiveRemaining = count;
     const left = Math.ceil(attempt?.magnet || 0);
     pickupBoost.hidden = !left;
-    if (left) pickupBoost.textContent = '2× pickup · ' + left + 's';
+    if (left) {
+      const boostText = '2× pickup · ' + left + 's';
+      if (pickupBoost.textContent !== boostText) pickupBoost.textContent = boostText;
+    }
     const mode = dailyDay === null ? 'Hunt' : 'Daily';
     const text = mission.completed ? 'Extraction complete' : mission.phase === PHASE_EXFIL
       ? 'Extract at drop zone' : mode + ' · ' + count + ' remain';
@@ -5406,6 +5458,7 @@
     }
     if (attempt && !mission.insertionActive) {
       attempt.seconds += dt;
+      FieldSupport.tick(attempt, dt);
       updateCrates(dt);
     }
     if (player.invuln > 0) player.invuln -= dt;
@@ -5417,6 +5470,7 @@
     updateLowHealthFeedback(dt);
     updateEnemies(dt);
     updateZombieMoans(dt);
+    updateFieldWarning();
     updateC4Charges(dt);
     updateToxicBarrels(dt);
     if (mission.phase === PHASE_EXFIL && !deathState.active) updateUplink(dt);
@@ -5462,6 +5516,8 @@
 
   function updateHud() {
     updateThreatDirection();
+    const scanning = attempt?.uav > 0 && isGameLive() && !mission.insertionActive && !mission.completed;
+    renderRadar(scanning ? attempt.uav : 0, player, enemies);
     const hpNow = Math.max(0, Math.round(player.health));
     healthBigText.textContent = player.woundRecoveryTimer > 0
       ? Math.ceil(player.woundRecoveryTimer) + 's' : hpNow + '%';
@@ -5864,6 +5920,7 @@ function currentWaterIsDangerous() {
     mission.commandBannerTimer = 0;
     mission.toastLockTimer = 0;
     mission.fewMoreVoicePlayed = false;
+    mission.lastOneVoicePlayed = false;
     mission.lowHealthVoicePlayed = false;
     mission.longRangeVoicePlayed = false;
     mission.bittenVoicePlayed = false;

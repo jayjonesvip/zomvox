@@ -17,7 +17,7 @@ window.ZOMVOX_CONFIG = {
     Bump this when you make visible changes so you can tell the browser
     loaded the newest version.
   */
-  buildVersion: '2026.12.14.15',
+  buildVersion: '2026.12.14.16',
 
   /*
     Seed used for deterministic world generation.
@@ -381,20 +381,27 @@ window.ZOMVOX_CONFIG = {
       Keep these short so the hologram-style transmission fits on mobile.
       dropIn supports {islandName}, {biome}, and {zombieTotal}.
       huntComplete supports {islandName} and {biome}.
-      Use an empty string '' to disable a specific transmission.
+      Arrays rotate between lines. Use '' to disable a transmission.
     */
     dropIn: 'Clear {zombieTotal} infected on {islandName}, then return to the drop zone.',
-    extraction: 'Follow the beacon. Hold the drop zone for {extractionSeconds} seconds.',
-    huntComplete: 'Extraction confirmed. Ready for the next island?',
-    bitten: 'You’ve been bitten. Avoid another bite until you recover.',
-    recovered: 'You are at full strength. Complete your objective.',
+    extraction: ['Beacon live. Hold the drop zone for {extractionSeconds}s.', 'Head for the beacon. Hold for {extractionSeconds}s.'],
+    huntComplete: ['Extraction confirmed. Good work.', 'Got you. Welcome back.'],
+    bitten: ['You’re bitten. Break contact until you heal.', 'You took a bite. Keep your distance.'],
+    recovered: ['You’re clear. Back to full strength.', 'Vitals steady. You’re good to go.'],
     death: 'Can you hear me? Do you want to keep going?',
-    postRevival: 'Glad you are back. Focus on the objective.',
-    fewMore: 'Just a few more.',
-    lowHealth: 'Retreat and treat your wounds.',
-    longRange: 'Nice shot.',
+    postRevival: ['There you are. I’ve got your signal.', 'Back on my screen. Stay with me.'],
+    fewMore: ['Almost clear. Stay sharp.', 'Just a few more.'],
+    lastOne: ['One more for the beacon.', 'One to go. Then get out.'],
+    lowHealth: 'Vitals critical. Get clear.',
+    longRange: ['Nice shot.', 'Saw that one from here.'],
     ammoCache: 'Ammo cache marked nearby.',
-    c4Combo: 'Good detonation.'
+    c4Combo: 'Good detonation.',
+    uav: ['UAV online.\nScanning for infected.', 'Eyes up.\nYou’ve got radar for 30s.'],
+    uavRear: 'UAV online.\nOne behind you.',
+    uavPair: 'UAV online.\nTwo behind you.',
+    uavGroup: 'UAV online.\nGroup behind you.',
+    brute: ['Brute close by. Keep moving.', 'Watch that brute.'],
+    surrounded: ['They’re closing in. Find a gap.', 'You’re surrounded. Move!']
   },
 
   audio: {

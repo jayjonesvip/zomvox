@@ -75,7 +75,7 @@ const ZomVoxHunts = (() => {
 
   function start(biome, goal, day = null) {
     return { biome, goal, day, seconds: 0, shots: 0, hits: 0, damage: 0, bestCombo: 0,
-      crates: 0, relic: false, magnet: 0 };
+      crates: 0, relic: false, magnet: 0, uav: 0 };
   }
 
   function gradeOf(score) {
