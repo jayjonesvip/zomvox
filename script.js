@@ -329,7 +329,7 @@
     'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight',
     'Space', 'ShiftLeft', 'ShiftRight'
   ]);
-  const BUILD_VERSION = configString(CONFIG, 'buildVersion', '2026.12.15.7');
+  const BUILD_VERSION = configString(CONFIG, 'buildVersion', '2026.12.15.8');
   let lastFrame = performance.now();
   const cycleStartedAt = performance.now();
   let fpsAvg = 60;
@@ -502,7 +502,11 @@
   let radioCommsTimer, delayedRadioTimer;
   let radioPriority = 0, quietUntil = 0, nextWarning = 0;
   const radioLines = new Map();
-  let nextExtractionTone = 0;
+  let transmission = null;
+  let mouthGap = 0;
+  const jaw = $('operatorJaw'), mouth = $('operatorMouth');
+  const tongue = $('operatorTongue'), teeth = $('operatorTeeth');
+  const brows = $('operatorBrows'), lamp = $('operatorLamp');
   const extractionCalls = {
     extraction: 'return', extractionExit: 'return', extractionRevive: 'return',
     extractionHold: 'hold', extractionFinal: 'hold'
@@ -569,6 +573,36 @@
     mission.commandBannerTimer = duration;
   }
 
+  function setOperatorMouth(gap) {
+    if (gap === mouthGap) return;
+    mouthGap = gap;
+    const w = 11 + Math.round(gap*.45), h = gap + 2;
+    const x = 47 - Math.floor(w/2), y = 57 - Math.round(gap*.24);
+    jaw.setAttribute('transform', 'translate(0 ' + Math.round(gap*.45) + ')');
+    mouth.setAttribute('d', gap < 2 ? 'M38 57h18v' + h + 'H38Z' :
+      'M' + (x+2) + ' ' + y + 'h' + (w-4) + 'v2h2v' + (h-4) + 'h-2v2h-' +
+      (w-4) + 'v-2h-2v-' + (h-4) + 'h2Z');
+    tongue.setAttribute('d', gap > 3 ? 'M43 ' + (y+h-3) + 'h8v2h-8z' : '');
+    teeth.setAttribute('d', gap > 6 ? 'M42 ' + (y+1) + 'h10v2h-10z' : '');
+    brows.setAttribute('transform', 'translate(0 ' + (reducedMotion.matches ? 0 : -Math.round(gap/5)) + ')');
+    lamp.setAttribute('fill', gap > 2 ? '#adff79' : '#31715a');
+  }
+
+  function stopTransmission() {
+    transmission?.audio?.stop();
+    transmission = null;
+    setOperatorMouth(0);
+  }
+
+  function updateTransmission() {
+    if (!transmission) return;
+    const { score, audio, start } = transmission;
+    // Use the playback clock for lip sync. Muted players keep the visual cue.
+    const time = audio ? audio.elapsed() : (performance.now()-start)/1000;
+    if (time >= score.duration) stopTransmission();
+    else setOperatorMouth(CommandRadio.opening(score,time));
+  }
+
   function showRadioComms(key, duration = 3.4) {
     const lines = COMMS_CONFIG[key];
     if (!radioComms || !radioCommsText) return false;
@@ -590,17 +624,14 @@
     radioPriority = priority;
     quietUntil = performance.now() + (duration + 4) * 1000;
     radioComms.classList.toggle('urgent', ['lowHealth', 'bitten', 'brute', 'surrounded'].includes(key));
-    if (extractionCall) {
-      radioComms.dataset.extraction = extractionCall;
-      // Keep the instruction current without replaying radio audio on every step.
-      if (performance.now() >= nextExtractionTone) {
-        sound('briefing');
-        nextExtractionTone = performance.now() + 1800;
-      }
-    } else {
-      delete radioComms.dataset.extraction;
-      sound('briefing');
-    }
+    if (extractionCall) radioComms.dataset.extraction = extractionCall;
+    else delete radioComms.dataset.extraction;
+    stopTransmission();
+    const share = key === 'dropIn' ? .45 : .55;
+    const seconds = dropCall ? share * INSERTION_DROP_HEIGHT / INSERTION_FALL_SPEED : duration;
+    const score = CommandRadio.plan(message, seconds);
+    const audio = soundEnabled && !document.hidden ? window.ZomVoxSound?.playCommand?.(score) : null;
+    transmission = { score, audio, start: performance.now() };
     radioCommsText.textContent = message;
     if (dropCall) radioComms.dataset.drop = key;
     else delete radioComms.dataset.drop;
@@ -617,6 +648,7 @@
     // The descent controls both handoff and dismissal, even on slow frames.
     if (dropCall) return true;
     radioCommsTimer = setTimeout(() => {
+      stopTransmission();
       radioPriority = 0;
       radioComms.classList.remove('show');
       setTimeout(() => {
@@ -627,7 +659,8 @@
   }
 
   function hideRadioComms() {
-    radioPriority = quietUntil = nextExtractionTone = 0;
+    stopTransmission();
+    radioPriority = quietUntil = 0;
     clearTimeout(delayedRadioTimer);
     if (!radioComms) return;
     clearTimeout(radioCommsTimer);
@@ -5657,6 +5690,7 @@
 
   function update(dt) {
     updateAmbientSound();
+    updateTransmission();
     updateCommandBanner(dt);
     updateReticleTargeting();
     updateStreakHud(dt);
@@ -6317,6 +6351,7 @@ function currentWaterIsDangerous() {
 
   function pauseDesktopHunt() {
     if (!canPauseToMenu()) return;
+    hideRadioComms();
     clearMovementInput();
     desktopPaused = true;
     locked = false;
@@ -6423,7 +6458,10 @@ function currentWaterIsDangerous() {
     const wasLocked = locked;
     locked = document.pointerLockElement === canvas;
     clearKeyboardState();
-    if (!locked && wasLocked && canPauseToMenu()) desktopPaused = true;
+    if (!locked && wasLocked && canPauseToMenu()) {
+      hideRadioComms();
+      desktopPaused = true;
+    }
     menu.style.display = locked || deathState.active || extractionState.active || mission.huntDecisionActive || isBriefingOpen() || isUpgradeOpen() ? 'none' : 'flex';
     updateStartButtonLabel();
     updateAmbientSound(true);
@@ -6504,7 +6542,10 @@ function currentWaterIsDangerous() {
     if (!event.persisted && attempt && !mission.insertionActive) finishAttempt(false, 'page_exit');
   });
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) clearMovementInput();
+    if (document.hidden) {
+      stopTransmission();
+      clearMovementInput();
+    }
   });
   canvas.addEventListener('mousedown', (e) => {
     if (deathState.active || extractionState.active || mission.huntDecisionActive) {

@@ -567,7 +567,6 @@ body.wounded:not(.stage-cleared) #healthStatus { display: block; }
   #exfilValue { font-size: 16px; }
   .holding #exfilValue { font-size: 21px; }
   #exfilHud:not([hidden]) ~ #toast { top: auto; bottom: calc(6px + env(safe-area-inset-bottom)); font-size: 10px; padding: 4px 7px; }
-  #exfilHud:not([hidden]) ~ #radioComms:not([data-extraction]) { display: none; }
 }
 /* Leave the right thumb control clear when the compass is visible. */
 @media (orientation: portrait) and (max-width: 420px) and (max-height: 700px) {
@@ -602,7 +601,12 @@ body.wounded:not(.stage-cleared) #healthStatus { display: block; }
 }
 @media (max-height: 460px) {
   #huntDecisionOverlay.show .huntDecisionCard { padding: 12px; }
-  body:has(#huntDecisionOverlay.show) .radioComms { visibility: hidden; }
+  /* Leave the operator above the revive prompt on short landscape screens. */
+  #huntDecisionOverlay.show:not(.hasReport) { padding-top: 92px; }
+  body:has(#huntDecisionOverlay.show:not(.hasReport)) .radioComms {
+    top: max(5px,env(safe-area-inset-top));
+    width: min(400px,54vw);
+  }
 }
 
 #installApp {
@@ -743,6 +747,11 @@ body.wounded:not(.stage-cleared) #healthStatus { display: block; }
   background: repeating-linear-gradient(transparent 0 3px, #a4ffff09 3px 4px);
 }
 .radioCommsAvatar { width: 60px; height: 60px; flex: none; image-rendering: pixelated; }
+#operatorLids { opacity: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .radioComms.show #operatorLids { animation: operatorBlink 2.7s steps(1) infinite; }
+  @keyframes operatorBlink { 47% { opacity: 1; } 52% { opacity: 0; } }
+}
 .radioCommsBubble { flex: 1; min-width: 0; }
 .radioCommsKicker {
   display: flex;
