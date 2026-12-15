@@ -319,7 +319,7 @@
     'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight',
     'Space', 'ShiftLeft', 'ShiftRight'
   ]);
-  const BUILD_VERSION = configString(CONFIG, 'buildVersion', '2026.12.14.21');
+  const BUILD_VERSION = configString(CONFIG, 'buildVersion', '2026.12.14.22');
   let lastFrame = performance.now();
   const cycleStartedAt = performance.now();
   let fpsAvg = 60;
@@ -1915,8 +1915,8 @@
   const skinStage = $('skinStage');
   function resize() {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const w = Math.floor((skinDialog.open ? skinStage.clientWidth : innerWidth) * dpr);
-    const h = Math.floor((skinDialog.open ? skinStage.clientHeight : innerHeight) * dpr);
+    const w = Math.floor((skinDialog.open ? canvas.clientWidth : innerWidth) * dpr);
+    const h = Math.floor((skinDialog.open ? canvas.clientHeight : innerHeight) * dpr);
     if (canvas.width !== w || canvas.height !== h) {
       // Discard touches anchored to the old layout without interrupting the hunt.
       if (touchMode && (canvas.width < canvas.height) !== (w < h)) {
@@ -6353,7 +6353,7 @@ function currentWaterIsDangerous() {
     createProgram, pushBox, makeMesh, bindVoxelMesh, mat4Perspective, mat4Mul
   });
   const skinUI = createSkinUI({ dialog: skinDialog, stage: skinStage, canvas, blaster,
-    record: career, save: saveCareer, sound });
+    record: career, save: saveCareer, sound, reloadDuration: RELOAD_TIME });
   initSettings();
   registerPwaHooks();
   gl.enable(gl.DEPTH_TEST);

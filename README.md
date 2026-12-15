@@ -90,7 +90,7 @@ The island refreshes at midnight UTC. A hunt already in progress counts toward t
 
 ### Blaster skins
 
-Select **Skins** on the home screen to browse the collection. Each icon previews a finish on the rotating 3D model. Drag to turn it, or focus the model and use the arrow keys. The rotation control pauses or restarts the turntable. Automatic rotation starts paused when reduced motion is enabled.
+Select **Skins** on the home screen to browse the collection. Each icon previews a finish on the rotating 3D model. Drag to turn it, or focus the model and use the arrow keys. The rotation control pauses or restarts the turntable. Automatic rotation starts paused when reduced motion is enabled. Choose **Preview reload** to watch the selected finish recharge, even when locked. You can rotate the model during playback. The preview uses the standard reload duration and leaves your equipped finish and ammo alone.
 
 A check marks your equipped skin. Inspecting a locked one shows its requirement and current progress. Choose **Equip skin** to save an unlocked finish on this device. The same finish appears in Frontier and Daily hunts. It has no effect on gameplay.
 
@@ -230,7 +230,7 @@ Common tuning options live in `config.js` under `window.ZOMVOX_CONFIG`. Edit tha
 
 ```js
 window.ZOMVOX_CONFIG = {
-  buildVersion: '2026.12.14.21',
+  buildVersion: '2026.12.14.22',
   initialSeed: 729641,
 
   environment: {

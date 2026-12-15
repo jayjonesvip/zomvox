@@ -217,10 +217,7 @@ window.createVoxelBlaster = function createVoxelBlaster(gl, { createProgram, pus
   const tip = { x: 0, y: 0 };
   function render(player, time, day, mobile) {
     const p = player.reloading ? player.reloadTimer / player.reloadDuration : 0;
-    const tilt = ease(0, .28, p) - ease(.72, 1, p);
-    const lift = ease(.16, .42, p) - ease(.58, .79, p);
-    const spin = Math.PI * 2 * ease(.22, .75, p);
-    const flash = Math.sin(Math.PI * ease(.34, .74, p));
+    const tilt = reloadTilt(p);
     const kick = Math.max(0, 1 - player.shotAge / .19) ** 2;
     const walk = Math.min(1, Math.hypot(player.vel[0], player.vel[2]) / 5);
     const sway = Math.sin(time * 10) * walk;
@@ -236,7 +233,6 @@ window.createVoxelBlaster = function createVoxelBlaster(gl, { createProgram, pus
     const y = (mobile ? -30 : -28) + bob * .82 + kick * 2 + tilt * 3;
     const model = transform(x, y, -81 + kick * 6,
       .065 + kick * .14, .115 + tilt * .53, -.04 - tilt * .35 + sway * .025);
-    const crystal = transform(-lift * 9, 7 + lift * 14, -13, 0, 0, spin);
 
     // Project the same animated point for the screen-space burst.
     const depth = 56 * model[10] - model[14];
@@ -248,23 +244,39 @@ window.createVoxelBlaster = function createVoxelBlaster(gl, { createProgram, pus
     gl.uniformMatrix4fv(projection, false, proj);
     gl.uniform1f(studio, 0);
     gl.uniform1f(daylight, day);
+    drawModel(housingMesh, model, p, kick, player.mag / player.magSize, player.reloadTotal / player.magSize);
+  }
+
+  function reloadTilt(p) {
+    return ease(0, .28, p) - ease(.72, 1, p);
+  }
+
+  // Both views animate the same crystal and meter. Only the hunt reads player state.
+  function drawModel(mesh, model, p, kick, initialCharge, refill) {
+    const lift = ease(.16, .42, p) - ease(.58, .79, p);
+    const spin = Math.PI * 2 * ease(.22, .75, p);
+    const flash = Math.sin(Math.PI * ease(.34, .74, p));
+    const crystal = transform(-lift * 9, 7 + lift * 14, -13, 0, 0, spin);
     gl.uniform1f(sweep, -12 + 24 * ease(.32, .74, p));
     gl.uniform1f(pulse, flash * .8 + kick * .75);
-    gl.uniform1f(charge, (player.mag + player.reloadTotal * ease(.33, .75, p)) / player.magSize);
-    draw(housingMesh, model);
+    gl.uniform1f(charge, initialCharge + refill * ease(.33, .75, p));
+    draw(mesh, model);
     draw(energyMesh, mat4Mul(model, crystal));
   }
 
-  function preview(yaw, pitch) {
+  function preview(yaw, pitch, progress = null) {
+    const p = progress ?? 0;
+    const tilt = reloadTilt(p);
     displayMesh ??= makeMesh(display);
     const aspect = gl.drawingBufferWidth / gl.drawingBufferHeight;
     // Fit the entire turn, not just the initial side view. Keep the focal
     // length stable as the model spins and give steep user tilts extra room.
     const height = 22 * Math.cos(pitch) + 42 * Math.abs(Math.sin(pitch));
-    const distance = Math.max(204, height * 6.45, 279 / aspect);
+    // Ease back as the crystal rises, preserving the user's viewing angle.
+    const distance = Math.max(204, height * 6.45, 279 / aspect) + tilt * 52;
     const proj = mat4Perspective(.354, aspect, 1, 500);
-    const camera = transform(0, 2, -distance, pitch, 0, -.04);
-    const turn = mat4Mul(transform(0, 0, 0, 0, yaw, 0), transform(0, 6, 17, 0, 0, 0));
+    const camera = transform(0, 2 - 4 * tilt, -distance, pitch, 0, -.04);
+    const turn = mat4Mul(transform(0, 0, 0, 0, yaw, -.35 * tilt), transform(0, 6, 17, 0, 0, 0));
     const model = mat4Mul(camera, turn);
     gl.clearColor(.033, .088, .096, 1);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
@@ -274,11 +286,7 @@ window.createVoxelBlaster = function createVoxelBlaster(gl, { createProgram, pus
     gl.uniformMatrix4fv(projection, false, proj);
     gl.uniform1f(studio, 1);
     gl.uniform1f(daylight, 1);
-    gl.uniform1f(sweep, -12);
-    gl.uniform1f(pulse, .1);
-    gl.uniform1f(charge, 1);
-    draw(displayMesh, model);
-    draw(energyMesh, mat4Mul(model, transform(0, 7, -13, 0, 0, 0)));
+    drawModel(displayMesh, model, p, 0, progress === null ? 1 : 0, 1);
   }
 
   return { render, tip, preview, setFinish };
