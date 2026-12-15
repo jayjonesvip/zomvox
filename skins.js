@@ -1,7 +1,9 @@
 // Cosmetic finishes. Preview, miniature icons and gameplay share this palette.
 function createSkinCollection(rank) {
   const list = [
-    { id: 'frontier', name: 'Frontier', task: 'Original issue', target: 0, count: () => 0,
+    { id: 'graphite', name: 'Graphite', task: 'Original issue', target: 0, count: () => 0,
+      colors: ['#494949','#939393','#bdbdbd','#777777','#ffffff'] },
+    { id: 'frontier', name: 'Frontier', task: 'Extract once', target: 1, count: r => r.wins,
       colors: ['#303d4a','#738a99','#f5f7e3','#ff6e0d','#1ffae3'] },
     { id: 'arctic', name: 'Arctic White', task: 'Extract from Tundra', target: 10, count: r => r.islands.tundra.wins,
       colors: ['#527697','#adcce2','#f9fdff','#73c5ff','#7eeaff'] },
@@ -24,7 +26,7 @@ function createSkinCollection(rank) {
   function icon(skin) {
     const [dark, trim, panel, stripe, glow] = skin.colors;
     return `<svg aria-hidden="true" viewBox="0 0 48 24" shape-rendering="crispEdges">
-      <path fill="#071016" d="M1 6h4V4h5V2h10v2h12V2h7v2h6v2h2v7h-3v2h-4v7h-9v-7H7v-2H1z"/>
+      <path fill="${skin.id === 'graphite' ? '#101010' : '#071016'}" d="M1 6h4V4h5V2h10v2h12V2h7v2h6v2h2v7h-3v2h-4v7h-9v-7H7v-2H1z"/>
       <path fill="${dark}" d="M2 7h41v6H2zM33 14h6v7h-6zM10 3h9v2h-9zM34 3h4v2h-4z"/>
       <path fill="${panel}" d="M9 5h11v8H9zM31 5h11v9H31z"/>
       <path fill="${trim}" d="M9 5h11v2H9zM31 5h11v2H31zM4 7h2v5H4zM34 16h5v2h-5z"/>

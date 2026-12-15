@@ -8,15 +8,16 @@ function run(changes = {}, won = true) {
     headshots:25, seconds:100, revives:0, ...changes }, won);
 }
 
-test('a new survivor owns Frontier and cannot load a locked or unknown skin', () => {
-  assert.deepEqual(skins.collected(H.load()).map(s => s.id), ['frontier']);
-  for (const skin of ['gold', 'unknown', null, 5, '__proto__']) {
-    assert.equal(H.load({skin, gold:true}).skin, 'frontier');
+test('a new survivor owns Graphite and cannot load a locked or unknown skin', () => {
+  assert.deepEqual(skins.collected(H.load()).map(s => s.id), ['graphite']);
+  for (const skin of ['frontier', 'gold', 'unknown', null, 5, '__proto__']) {
+    assert.equal(H.load({skin, gold:true}).skin, 'graphite');
   }
 });
 
 test('each finish unlocks exactly at its threshold and survives reloading', () => {
   const levels = [
+    ['frontier', n => ({wins:n}),1],
     ['arctic', n => ({islands:{tundra:{wins:n}}}),10],
     ['rust', n => ({islands:{dustfield:{wins:n}}}),10],
     ['toxic', n => ({barrels:n}),50],
@@ -25,7 +26,7 @@ test('each finish unlocks exactly at its threshold and survives reloading', () =
     ['infected', n => ({kills:n}),5000]
   ];
   for (const [skin, values, target] of levels) {
-    assert.equal(H.load({skin,...values(target-1)}).skin, 'frontier');
+    assert.equal(H.load({skin,...values(target-1)}).skin, 'graphite');
     const saved = H.load({skin,...values(target)});
     assert.equal(saved.skin, skin);
     assert.equal(H.load(JSON.parse(JSON.stringify(saved))).skin, skin);
@@ -38,16 +39,16 @@ test('old saves credit provable S grades only once and keep the gold reticle sep
     days:{1:{score:90,wins:2},2:{score:95,wins:1},3:{score:86,wins:5}}});
   assert.equal(legacy.sGrades,4);
   assert.equal(legacy.barrels,0);
-  assert.equal(legacy.skin,'frontier');
+  assert.equal(legacy.skin,'graphite');
   assert.equal(H.load(legacy).sGrades,4);
   assert.equal(H.load({islands:{forest:{score:91},dunes:{score:95}}}).sGrades,2);
 });
 
 test('crossing multiple milestones announces them once without changing grade or XP', () => {
-  const r = H.load({sGrades:24, barrels:49, kills:4999, islands:{dustfield:{wins:9}},xp:0});
+  const r = H.load({wins:9, sGrades:24, barrels:49, kills:4999, islands:{dustfield:{wins:9}},xp:0});
   const result = H.saveResult(r,run({barrels:1}));
   assert.deepEqual(result.finishes.map(s=>s.id),['rust','toxic','gold','infected']);
-  assert.equal(r.skin,'frontier');
+  assert.equal(r.skin,'graphite');
   assert.equal(r.xp,150);
   assert.equal(result.rewards.bonus,38);
   assert.equal(r.sGrades,25);
@@ -55,9 +56,32 @@ test('crossing multiple milestones announces them once without changing grade or
 });
 
 test('barrel and kill totals accrue on loss, while wins and S grades require extraction', () => {
-  const r = H.load({sGrades:24, barrels:49, kills:4999, islands:{dustfield:{wins:9}}});
+  const r = H.load({wins:9, sGrades:24, barrels:49, kills:4999, islands:{dustfield:{wins:9}}});
   assert.deepEqual(H.saveResult(r,run({barrels:2},false)).finishes.map(s=>s.id),['toxic','infected']);
   assert.equal(r.sGrades,24);
   assert.equal(r.islands.dustfield.wins,9);
   assert.equal(r.barrels,51);
+});
+
+test('the first extraction in either mode unlocks Frontier once without changing the equipped finish', () => {
+  for (const day of [null, 1234]) {
+    const record = H.load({skin:'frontier'});
+    assert.deepEqual(H.saveResult(record,run({day},false)).finishes, []);
+    assert.equal(skins.owned(record,skins.get('frontier')), false);
+    const win = H.saveResult(record,run({day}));
+    assert.deepEqual(win.finishes.map(s => s.id), ['frontier']);
+    assert.equal(record.skin,'graphite');
+    const saved = H.load(JSON.parse(JSON.stringify(record)));
+    assert.equal(skins.owned(saved,skins.get('frontier')), true);
+    assert.deepEqual(H.saveResult(saved,run({day})).finishes, []);
+    assert.equal(H.load({...saved,skin:'frontier'}).skin,'frontier');
+  }
+});
+
+test('returning survivors keep eligible equipped finishes and Frontier access', () => {
+  for (const skin of ['frontier','arctic','graphite']) {
+    const record = H.load({wins:10, islands:{tundra:{wins:10}}, skin});
+    assert.equal(record.skin,skin);
+    assert.equal(skins.owned(record,skins.get('frontier')),true);
+  }
 });

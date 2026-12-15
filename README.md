@@ -96,7 +96,8 @@ A check marks your equipped skin. Inspecting a locked one shows its requirement 
 
 | Finish | Unlock |
 |---|---|
-| Frontier | Available from the start |
+| Graphite | Grayscale starter finish |
+| Frontier | First successful extraction in either mode |
 | Arctic White | Extract from Tundra 10 times |
 | Desert Rust | Extract from Dustfield 10 times |
 | Toxic Green | Destroy 50 toxic barrels |
@@ -104,7 +105,7 @@ A check marks your equipped skin. Inspecting a locked one shows its requirement 
 | Gold | Earn 25 S grades |
 | Infected | Eliminate 5,000 infected |
 
-Older careers retain their levels, kills and island wins. Barrel tracking starts with this version. For S grades the game credits the largest of three existing counts to avoid counting the same run twice. Those counts are perfect runs, islands with an S best and days with an S best. The legendary gold reticle is independent of the Gold finish.
+After your first extraction, open **Skins** to equip the original orange and white Frontier finish. Existing careers with a win already have it unlocked. Older careers retain their levels, kills and island wins. Barrel tracking starts with this version. For S grades the game credits the largest of three existing counts to avoid counting the same run twice. Those counts are perfect runs, islands with an S best and days with an S best. The legendary gold reticle is independent of the Gold finish.
 
 ## Side missions, medals and island mastery
 
@@ -229,7 +230,7 @@ Common tuning options live in `config.js` under `window.ZOMVOX_CONFIG`. Edit tha
 
 ```js
 window.ZOMVOX_CONFIG = {
-  buildVersion: '2026.12.14.19',
+  buildVersion: '2026.12.14.20',
   initialSeed: 729641,
 
   environment: {

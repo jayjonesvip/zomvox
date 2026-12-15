@@ -68,11 +68,7 @@ function createSkinUI({ dialog, stage, canvas, blaster, record, save, sound }) {
       tile.onclick = () => { sound('confirm', .4); inspect(skin); };
       gallery.append(tile);
     }
-    const total = document.createElement('div');
-    const collected = skins.collected(record).length;
-    total.className = 'skinTotal';
-    total.innerHTML = '<strong>' + collected + ' / ' + skins.list.length + '</strong>Collected';
-    gallery.append(total);
+    $('skinTotal').textContent = skins.collected(record).length + ' / ' + skins.list.length + ' collected';
     yaw = 1.02;
     pitch = .26;
     lastTime = 0;
