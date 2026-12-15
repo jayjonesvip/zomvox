@@ -1,5 +1,6 @@
 // A single static surface mesh shares the same waterline as the voxel grid.
-// Its fourth component is distance to the bank, or -1 for the outer sea.
+// Its fourth component stores bank distance. Nonnegative values mark lakes,
+// -(2 + distance) marks sea, and -1 marks the deep ocean beyond the grid.
 const IslandCoast = (() => {
   const palette = {
     forest:    [[.12,.76,.68], [.025,.28,.46]],
@@ -11,16 +12,19 @@ const IslandCoast = (() => {
     tundra:    [[.55,.87,.96], [.085,.33,.53]]
   };
 
-  function surface(min, max, level, padding, biome, block, types) {
+  function surface(min, max, level, padding, biome, block, types, inland) {
     const size = max + 1 - min;
     const stride = size + 1;
     const distance = new Float32Array(stride * stride).fill(8);
     const wet = new Uint8Array(size * size);
     const vertices = [];
     const oasis = biome === 'dunes' && padding > 0;
-    const y = level + (oasis ? .96 : 1);
     for (let i = 0; i < size; i++) {
       for (let j = 0; j < size; j++) {
+        if (inland && !inland(min+i, min+j)) {
+          if (padding > 0) wet[i * size + j] = 2;
+          continue;
+        }
         const type = block(min + i, level, min + j);
         if (type === types.WATER || type === types.ICE || (oasis && !type)) {
           wet[i * size + j] = 1;
@@ -44,8 +48,22 @@ const IslandCoast = (() => {
     }
     for (let i = 0; i < size; i++) {
       for (let j = 0; j < size; j++) {
-        if (!wet[i * size + j]) continue;
+        const kind = wet[i * size + j];
+        if (!kind) continue;
+        const sea = kind === 2;
+        const y = level + (oasis || sea ? .96 : 1);
         const k = i * stride + j, x = min + i, z = min + j;
+        // Batch deep water into long strips rather than two triangles per cell.
+        if (sea && distance[k] === 8 && distance[k+stride] === 8 &&
+            distance[k+1] === 8 && distance[k+stride+1] === 8) {
+          let end = j+1;
+          while (end < size && wet[i*size+end] === 2 &&
+            distance[i*stride+end+1] === 8 && distance[(i+1)*stride+end+1] === 8) end++;
+          strip(x,z,x+1,min+end);
+          j = end - 1;
+          continue;
+        }
+        const start = vertices.length;
         const a = distance[k], b = distance[k + 1], c = distance[k + stride + 1], d = distance[k + stride];
         if (Math.min(a,b,c,d) === 0) {
           // A center point keeps one-cell coves from filling with foam.
@@ -57,14 +75,18 @@ const IslandCoast = (() => {
         } else {
           vertices.push(x,y,z,a, x,y,z+1,b, x+1,y,z+1,c, x,y,z,a, x+1,y,z+1,c, x+1,y,z,d);
         }
+        if (sea) {
+          for (let n=start+3; n<vertices.length; n+=4) vertices[n] = -2-vertices[n];
+        }
       }
     }
-    // Four non-overlapping strips replace the old plane beneath every lake.
+    function strip(x, z, u, v) {
+      const y = level + .96;
+      vertices.push(x,y,z,-1, x,y,v,-1, u,y,v,-1, x,y,z,-1, u,y,v,-1, u,y,z,-1);
+    }
+    // Four non-overlapping strips extend beyond the storage grid.
     if (padding > 0) {
-      const hi = max + 1, start = min - padding, end = hi + padding, seaY = level + .96;
-      function strip(x, z, u, v) {
-        vertices.push(x,seaY,z,-1, x,seaY,v,-1, u,seaY,v,-1, x,seaY,z,-1, u,seaY,v,-1, u,seaY,z,-1);
-      }
+      const hi = max + 1, start = min - padding, end = hi + padding;
       strip(start,start,end,min);
       strip(start,hi,end,end);
       strip(start,min,min,hi);
@@ -87,7 +109,6 @@ const IslandCoast = (() => {
       varying vec4 vSurface;
       uniform vec3 uEye, uSky, uHorizon, uSun, uShallow, uDeep;
       uniform float uDay, uClock, uMode, uFog;
-      uniform vec2 uBounds;
 
       float hash(vec2 p) {
         vec3 q = fract(vec3(p.xyx) * vec3(.1031,.103,.0973));
@@ -114,8 +135,7 @@ const IslandCoast = (() => {
       void main() {
         vec2 pos = vSurface.xz;
         bool ocean = vSurface.w < 0.;
-        vec2 edge = max(uBounds.x - pos, pos - uBounds.y);
-        float bank = ocean ? max(edge.x,edge.y) : vSurface.w;
+        float bank = ocean ? (vSurface.w > -1.5 ? 8. : -2. - vSurface.w) : vSurface.w;
         vec3 ray = vSurface.xyz - uEye;
         float distanceToEye = length(ray);
         vec3 view = ray / max(.001,distanceToEye);
@@ -125,7 +145,7 @@ const IslandCoast = (() => {
         float fleck = hash(floor(p * 4.));
         float t = uClock;
         float daylight = .27 + .73 * uDay;
-        float depth = smoothstep(0., ocean ? 14. : 6., bank);
+        float depth = smoothstep(0., ocean ? 8. : 6., bank);
         vec3 color = mix(uShallow,uDeep,depth);
         float alpha = 1.;
         if (uMode > 2.5 && !ocean) {
@@ -188,10 +208,10 @@ const IslandCoast = (() => {
     `);
     const attr = gl.getAttribLocation(program, 'aSurface');
     const loc = {};
-    for (const key of ['uMVP','uEye','uSky','uHorizon','uSun','uShallow','uDeep','uDay','uClock','uMode','uFog','uBounds']) {
+    for (const key of ['uMVP','uEye','uSky','uHorizon','uSun','uShallow','uDeep','uDay','uClock','uMode','uFog']) {
       loc[key] = gl.getUniformLocation(program, key);
     }
-    return function draw(mesh, mvp, eye, sky, horizon, angle, day, time, biome, mode, fog, min, max) {
+    return function draw(mesh, mvp, eye, sky, horizon, angle, day, time, biome, mode, fog) {
       if (!mesh || !mesh.count) return;
       gl.useProgram(program);
       const [shallow,deep] = palette[biome];
@@ -208,7 +228,6 @@ const IslandCoast = (() => {
       gl.uniform1f(loc.uClock,time);
       gl.uniform1f(loc.uMode,biome === 'tundra' ? 3 : mode);
       gl.uniform1f(loc.uFog,fog ? 1 : 0);
-      gl.uniform2f(loc.uBounds,min,max+1);
       gl.bindBuffer(gl.ARRAY_BUFFER,mesh.buffer);
       gl.enableVertexAttribArray(attr);
       gl.vertexAttribPointer(attr,4,gl.FLOAT,false,16,0);
@@ -281,7 +300,7 @@ const IslandCoast = (() => {
   // Roughen the lower edge beyond the playable boundary. The camera stays
   // on the island. Group submerged rocks into shelves, stacks or ice floes.
   const shelfStone = { forest: 84, swamp: 87, tundra: 89, dunes: 85, dustfield: 90, rocky: 86, ashlands: 88 };
-  function shelf(arr, x, y, z, dx, dz, biome, hash, pushBox) {
+  function shelf(arr, x, y, z, dx, dz, biome, hash, pushBox, inland) {
     const roll = n => hash(x * 12.3 + n * 3.5, z * 8.41 - n);
     const cold = biome === 'tundra';
     const hot = biome === 'rocky' || biome === 'ashlands';
@@ -289,6 +308,12 @@ const IslandCoast = (() => {
     function layer(out, base, width, depth, rise, material) {
       const cx = x + .5 + dx * (.5 + out), cz = z + .5 + dz * (.5 + out);
       const w = dx ? depth : width, d = dx ? width : depth;
+      // A stack across a narrow channel must not poke through the far bank.
+      if (inland) {
+        for (let i=Math.floor(cx-w/2); i<cx+w/2; i++) {
+          for (let j=Math.floor(cz-d/2); j<cz+d/2; j++) if (inland(i,j)) return;
+        }
+      }
       pushBox(arr, cx - w/2, y + base, cz - d/2, w, rise, d, material);
     }
     const r = roll(1);
@@ -310,7 +335,12 @@ const IslandCoast = (() => {
   }
 
   const directions = [[1,0],[-1,0],[0,1],[0,-1]];
-  function dress(arr, x, z, level, min, max, ocean, biome, block, types, hash, pushBox) {
+  function dress(arr, x, z, level, min, max, ocean, biome, block, types, hash, pushBox, inland) {
+    if (ocean && inland && inland(x,z) === 1) {
+      for (const [dx,dz] of directions) {
+        if (!inland(x+dx,z+dz)) shelf(arr,x,level+.96,z,dx,dz,biome,hash,pushBox,inland);
+      }
+    }
     const cell = block(x,level,z);
     const oasis = biome === 'dunes' && ocean;
     if (cell === types.WATER || cell === types.ICE || (oasis && !cell)) {
@@ -338,7 +368,7 @@ const IslandCoast = (() => {
           break;
         }
       }
-    } else if (ocean) {
+    } else if (ocean && !inland) {
       if (x === min || x === max) shelf(arr,x,level+.96,z,x === min ? -1 : 1,0,biome,hash,pushBox);
       if (z === min || z === max) shelf(arr,x,level+.96,z,0,z === min ? -1 : 1,biome,hash,pushBox);
     }

@@ -17,7 +17,7 @@ window.ZOMVOX_CONFIG = {
     Bump this when you make visible changes so you can tell the browser
     loaded the newest version.
   */
-  buildVersion: '2026.12.15.5',
+  buildVersion: '2026.12.15.6',
 
   /*
     Seed used for deterministic world generation.
@@ -73,13 +73,9 @@ window.ZOMVOX_CONFIG = {
     chunkSize: 14,
 
     /*
-      How many chunks generate outward from the center.
-
-      Total generated chunks are roughly:
-      (chunkRadius * 2 + 1) squared
-
-      Example:
-      4 = 9 x 9 chunks
+      Sets the target area of each seeded coastline. A radius of 5 at
+      14 blocks per chunk gives about (11 * 14)^2 terrain columns.
+      The storage grid extends farther to accommodate long headlands.
     */
     chunkRadius: 5,
 

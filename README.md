@@ -18,6 +18,10 @@ Infected strides follow distance traveled. Nearby knees bend and boots plant dur
 
 ## Island details
 
+Each biome has a distinct shoreline. Forest has sheltered coves, Dunes has sandy spits, Swamp has winding inlets, Tundra has ice shelves, Rocky has jagged cliffs, and Ashlands curves around a lava bay. Dustfield's long axis follows its runway. Hunt seeds vary each outline, so replaying the same Daily Island preserves its coast.
+
+At the default world settings, each outline covers about 23,716 terrain columns, including inland lakes. The playable edge follows the coastline. Extra grid space beyond the shore holds open water and has no enemy paths or loot spawns.
+
 Terrain corners darken where blocks meet. Pixelated ground patches vary across grass, sand, mud, rock, ash and snow. Short shadows sit beneath plants, loose stones, enemies and supplies. A few tiles show traces of earlier visitors, from a cold fire ring to a broken sled. These details have no collision or loot.
 
 The weather setting also controls drifting leaves, dust, snow and embers between storms. These effects default to off when the device requests reduced motion.
@@ -237,7 +241,7 @@ Common tuning options live in `config.js` under `window.ZOMVOX_CONFIG`. Edit tha
 
 ```js
 window.ZOMVOX_CONFIG = {
-  buildVersion: '2026.12.15.5',
+  buildVersion: '2026.12.15.6',
   initialSeed: 729641,
 
   environment: {

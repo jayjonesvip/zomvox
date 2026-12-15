@@ -1,6 +1,6 @@
 // A solid, exterior-only fifth wheel. Its 10 x 3 footprint follows the
 // long axis of the strip, with the boarded door facing inland.
-function createDustfieldTrailer(plan, min, max, hash, ground) {
+function createDustfieldTrailer(plan, min, max, hash, ground, inland) {
   const horizontal = plan.dirX === 1;
   const across = horizontal ? plan.cz : plan.cx;
   const span = max - min + 1;
@@ -19,6 +19,8 @@ function createDustfieldTrailer(plan, min, max, hash, ground) {
     const x = horizontal ? along : lateral+.5;
     const z = horizontal ? lateral+.5 : along;
     const fx = horizontal ? 0 : -side, fz = horizontal ? -side : 0;
+    // Check the graded pad plus a buffer on the actual coast.
+    if (inland && inland(Math.floor(x),Math.floor(z)) < 12) continue;
     const elevation = ground(Math.floor(x),Math.floor(z),plan);
     let cost = 0;
     for (let u=-5.5; u<=5.5; u++) {
@@ -29,6 +31,21 @@ function createDustfieldTrailer(plan, min, max, hash, ground) {
     }
     if (!best || cost < best.cost) best = {x,z,fx,fz,elevation,cost};
     if (!cost) break;
+  }
+  // A long oval can leave only a narrow strip at the required distance.
+  // If the samples missed it, search both banks at the minimum setback.
+  if (!best && inland) {
+    for (let along=min+alongMargin; along<=max-alongMargin; along++) {
+      for (const side of [-1,1]) {
+        const lateral = across + side*nearest;
+        const x = horizontal ? along : lateral+.5;
+        const z = horizontal ? lateral+.5 : along;
+        const clearance = inland(Math.floor(x), Math.floor(z));
+        if (clearance < 10 || (best && clearance <= best.clearance)) continue;
+        best = { x,z,fx: horizontal ? 0 : -side, fz: horizontal ? -side : 0,
+          clearance, elevation: ground(Math.floor(x), Math.floor(z), plan) };
+      }
+    }
   }
   if (!best) return null; // A reduced custom world may have no outer desert.
   const {x,z,fx,fz,elevation} = best;

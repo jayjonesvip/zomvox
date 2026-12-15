@@ -193,7 +193,11 @@
   };
 
   const CHUNK_SIZE = Math.max(4, Math.floor(configNumber(WORLD_CONFIG, 'chunkSize', 16)));
-  const WORLD_CHUNK_RADIUS = Math.max(1, Math.floor(configNumber(WORLD_CONFIG, 'chunkRadius', 3)));
+  // The configured square defines the area budget. Extra chunks only give
+  // the capes and long axes room to extend past its old straight edges.
+  const ISLAND_RADIUS = Math.max(1, Math.floor(configNumber(WORLD_CONFIG, 'chunkRadius', 3)));
+  const ISLAND_WIDTH = (2 * ISLAND_RADIUS + 1) * CHUNK_SIZE;
+  const WORLD_CHUNK_RADIUS = Math.ceil(ISLAND_RADIUS * 1.6);
   const WORLD_MIN = -WORLD_CHUNK_RADIUS * CHUNK_SIZE;
   const WORLD_MAX = (WORLD_CHUNK_RADIUS + 1) * CHUNK_SIZE - 1;
   const MAX_Y = Math.max(16, Math.floor(configNumber(WORLD_CONFIG, 'maxY', 46)));
@@ -265,6 +269,7 @@
   const plantsByChunk = new Map();
   let edits = new Map();
   let loadedChunks = new Set();
+  let inland;
   let currentChunkX = 999999;
   let currentChunkZ = 999999;
   let meshes = { opaque: null, water: null, ocean: null, dynamic: null };
@@ -324,7 +329,7 @@
     'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight',
     'Space', 'ShiftLeft', 'ShiftRight'
   ]);
-  const BUILD_VERSION = configString(CONFIG, 'buildVersion', '2026.12.15.5');
+  const BUILD_VERSION = configString(CONFIG, 'buildVersion', '2026.12.15.6');
   let lastFrame = performance.now();
   const cycleStartedAt = performance.now();
   let fpsAvg = 60;
@@ -2677,7 +2682,7 @@
     return world[blockIndex(x, y, z)];
   }
   function genSetBlock(x, y, z, type, customMesh = false) {
-    if (y < 0 || y >= WORLD_HEIGHT || !inWorldXZ(x, z)) return;
+    if (y < 0 || y >= WORLD_HEIGHT || !inland(x, z)) return;
     const index = blockIndex(x, y, z);
     if (edits.has(index)) return;
     world[index] = type;
@@ -2716,14 +2721,16 @@
     return value;
   }
 
+  function runwayEastWest() { return seededHash(71.3, 912.4) > .5; }
+
   function dustfieldPlan() {
     if (dustfieldPlanCache && dustfieldPlanSeed === currentSeed) return dustfieldPlanCache;
-    const eastWest = seededHash(71.3, 912.4) > .5;
+    const eastWest = runwayEastWest();
     const dirX = eastWest ? 1 : 0;
     const dirZ = eastWest ? 0 : 1;
     const sideX = -dirZ;
     const sideZ = dirX;
-    const span = WORLD_MAX - WORLD_MIN + 1;
+    const span = ISLAND_WIDTH;
     const halfLen = Math.max(26, Math.floor(Math.min(46, span * .41)));
     const halfWidth = 4;
     const side = seededHash(411.2, -93.7) > .5 ? 1 : -1;
@@ -2739,7 +2746,7 @@
     };
     dustfieldPlanCache.terminal = createDustfieldTerminal(dustfieldPlanCache);
     dustfieldPlanCache.trailer = createDustfieldTrailer(dustfieldPlanCache,
-      WORLD_MIN, WORLD_MAX, seededHash, dustfieldGround);
+      -ISLAND_RADIUS * CHUNK_SIZE, (ISLAND_RADIUS+1) * CHUNK_SIZE-1, seededHash, dustfieldGround, inland);
     dustfieldPlanSeed = currentSeed;
     return dustfieldPlanCache;
   }
@@ -2787,6 +2794,19 @@
   }
 
   function terrainHeight(x, z) {
+    const depth = inland(x, z);
+    if (!depth) return -1;
+    const elevation = naturalHeight(x, z);
+    if (depth > MAX_Y) return elevation;
+    // Stair-step down to beaches and ice shelves. Keep volcanic cliffs high.
+    const biome = currentBiome();
+    if (biome === 'rocky' || biome === 'ashlands') return elevation;
+    if (biome === 'dustfield' && dustfieldProtectedAt(x, z, 2)) return elevation;
+    const shelf = biome === 'tundra' ? 3 : biome === 'swamp' ? 2 : 1;
+    return Math.min(elevation, WATER_LEVEL + Math.max(0, depth - shelf));
+  }
+
+  function naturalHeight(x, z) {
     if (currentBiome() === 'dustfield') {
       const plan = dustfieldPlan();
       if (plan.trailer?.contains(x, z, 1)) return plan.trailer.elevation;
@@ -2821,7 +2841,7 @@
     if (kind === 'health') return false;
     let px = Math.max(WORLD_MIN, Math.min(WORLD_MAX, Math.floor(x)));
     let pz = Math.max(WORLD_MIN, Math.min(WORLD_MAX, Math.floor(z)));
-    if (onTrailer(px, pz)) {
+    if (!inland(px, pz) || onTrailer(px, pz)) {
       const spot = findPickupSpotNear(px, pz);
       if (!spot) return false;
       px = spot.px;
@@ -2844,7 +2864,7 @@
   }
 
   function isToxicBarrelSpotClear(x, z) {
-    if (!inWorldXZ(x, z)) return false;
+    if (!inland(x, z)) return false;
     if (Math.hypot(x - player.pos[0], z - player.pos[2]) < 9) return false;
     if (currentBiome() === 'dustfield' && dustfieldProtectedAt(x, z, 4)) return false;
     generateChunk(chunkCoord(x), chunkCoord(z));
@@ -3006,7 +3026,7 @@
   function pickupSpotAt(px, pz) {
     px = Math.max(WORLD_MIN, Math.min(WORLD_MAX, Math.floor(px)));
     pz = Math.max(WORLD_MIN, Math.min(WORLD_MAX, Math.floor(pz)));
-    if (!inWorldXZ(px, pz) || onTrailer(px,pz)) return null;
+    if (!inland(px, pz) || onTrailer(px,pz)) return null;
     generateChunk(chunkCoord(px), chunkCoord(pz));
     const py = pickupAirY(px, pz);
     if (py <= WATER_LEVEL + 1) return null;
@@ -3097,7 +3117,7 @@
       const radius = 6 + Math.random() * 9;
       const x = Math.floor(player.pos[0] + Math.cos(angle) * radius);
       const z = Math.floor(player.pos[2] + Math.sin(angle) * radius);
-      if (!inWorldXZ(x, z)) continue;
+      if (!inland(x, z)) continue;
       generateChunk(chunkCoord(x), chunkCoord(z));
       const y = topSolidY(x, z) + 1;
       const surface = getBlock(x, y - 1, z);
@@ -3234,6 +3254,7 @@
       const stack = Math.max(1, height - Math.floor(falloff * .7));
       if (falloff <= radius + 1 && seededHash(x + dx * 9.1 + chanceRoll, z + dz * 7.7) > 0.12) {
         const bx = x + dx, bz = z + dz, by = terrainHeight(bx, bz) + 1;
+        if (!by) continue;
         for (let y = 0; y < stack; y++) genSetBlock(bx, by + y, bz, BLOCK.STONE);
       }
     }
@@ -3319,14 +3340,18 @@
     loadedChunks.add(ck);
     const x0 = cx * CHUNK_SIZE, z0 = cz * CHUNK_SIZE;
     const biome = currentBiome();
+    let hasLand = false;
     for (let lx = 0; lx < CHUNK_SIZE; lx++) {
       for (let lz = 0; lz < CHUNK_SIZE; lz++) {
         const x = x0 + lx, z = z0 + lz;
         const h = terrainHeight(x, z);
+        if (h < 0) continue;
+        hasLand = true;
         const beach = h <= WATER_LEVEL + 2;
         const desert = noise2(x * 0.035 + 90, z * 0.035 - 30) > 0.66 && h < WATER_LEVEL + 9;
         const lavaShore = biomeUsesRedWater(biome) && beach;
         const surface = biomeSurfaceTypes(biome, x, z, h, beach, desert, lavaShore);
+        if (biome === 'tundra' && inland(x, z) <= 3) surface.top = BLOCK.ICE;
         for (let y = 0; y <= h; y++) {
           let type = BLOCK.STONE;
           if (y === h) type = surface.top;
@@ -3341,6 +3366,7 @@
         }
       }
     }
+    if (!hasLand) return;
     if (biome === 'dustfield') stampDustfieldFeaturesForChunk(x0, z0);
     const plants = [];
     plantsByChunk.set(ck, plants);
@@ -3413,6 +3439,7 @@
   function topSolidY(x, z) {
     x = Math.max(WORLD_MIN, Math.min(WORLD_MAX, Math.floor(x)));
     z = Math.max(WORLD_MIN, Math.min(WORLD_MAX, Math.floor(z)));
+    if (!inland(x, z)) return -1;
     generateChunk(chunkCoord(x), chunkCoord(z));
     for (let y = MAX_Y + 25; y >= 0; y--) {
       const t = getBlock(x, y, z);
@@ -3593,7 +3620,7 @@
   }
   function buildOceanMesh() {
     return makeMesh(IslandCoast.surface(WORLD_MIN, WORLD_MAX, WATER_LEVEL,
-      OCEAN_ENABLED ? OCEAN_PADDING : 0, currentBiome(), getBlock, BLOCK), 4);
+      OCEAN_ENABLED ? OCEAN_PADDING : 0, currentBiome(), getBlock, BLOCK, inland), 4);
   }
   function disposeMesh(mesh) {
     if (mesh && mesh.buffer) gl.deleteBuffer(mesh.buffer);
@@ -3723,6 +3750,7 @@
   }
 
   function buildChunkMesh(cx, cz) {
+    if (!plantsByChunk.has(chunkKey(cx, cz))) return;
     const opaque = [], water = [], detail = [], contacts = [];
     const biome = currentBiome();
     const rock = IslandTerrain.stone[biome] || BLOCK.STONE;
@@ -3730,8 +3758,9 @@
     const site = remnantSite(x0,z0,biome);
     for (let x = x0; x < x0 + CHUNK_SIZE; x++) {
       for (let z = z0; z < z0 + CHUNK_SIZE; z++) {
+        if (!inland(x, z)) continue;
         IslandCoast.dress(detail, x, z, WATER_LEVEL, WORLD_MIN, WORLD_MAX,
-          OCEAN_ENABLED && OCEAN_PADDING > 0, biome, getBlock, BLOCK, seededHash, pushBox);
+          OCEAN_ENABLED && OCEAN_PADDING > 0, biome, getBlock, BLOCK, seededHash, pushBox, inland);
         for (let y = 0; y <= MAX_Y + 26; y++) {
           const type = getBlock(x, y, z);
           // The seats and baggage use solid cells but have open, custom meshes.
@@ -3794,6 +3823,7 @@
       }
     }
     disposeChunkMesh(ck);
+    if (!opaque.length && !water.length && !detail.length) return;
     chunkMeshes.set(ck, {
       opaque: makeMesh(opaque), water: makeMesh(water),
       detail: detail.length ? makeMesh(detail) : null,
@@ -3860,8 +3890,11 @@
     const minX = Math.floor(pos[0] - PLAYER_RADIUS), maxX = Math.floor(pos[0] + PLAYER_RADIUS);
     const minY = Math.floor(pos[1]), maxY = Math.floor(pos[1] + PLAYER_HEIGHT);
     const minZ = Math.floor(pos[2] - PLAYER_RADIUS), maxZ = Math.floor(pos[2] + PLAYER_RADIUS);
-    for (let x = minX; x <= maxX; x++) for (let y = minY; y <= maxY; y++) for (let z = minZ; z <= maxZ; z++) {
-      if (blocksMovement(getBlock(x, y, z))) return true;
+    for (let x = minX; x <= maxX; x++) for (let z = minZ; z <= maxZ; z++) {
+      if (!inland(x, z)) return true;
+      for (let y = minY; y <= maxY; y++) {
+        if (blocksMovement(getBlock(x, y, z))) return true;
+      }
     }
     return false;
   }
@@ -4006,7 +4039,7 @@
       const r = nearby ? 11 + roll * 5 : 24 + roll * 38;
       const x = Math.floor(player.pos[0] + Math.cos(a) * r);
       const z = Math.floor(player.pos[2] + Math.sin(a) * r);
-      if (!inWorldXZ(x, z)) continue;
+      if (!inland(x, z)) continue;
       generateChunk(chunkCoord(x), chunkCoord(z));
       const y = topSolidY(x, z) + 1;
       if (enemies.some(e => Math.hypot(e.x - x - .5, e.z - z - .5) < (nearby ? 3 : 1.25))) continue;
@@ -4090,9 +4123,11 @@
 
   function mapEnemyTerrain() {
     pathGoal = -1;
+    floorHeights.fill(0);
     const trailer = currentBiome() === 'dustfield' && dustfieldPlan().trailer;
     for (let x = WORLD_MIN; x <= WORLD_MAX; x++) {
       for (let z = WORLD_MIN; z <= WORLD_MAX; z++) {
+        if (!inland(x, z)) continue;
         const y = topSolidY(x, z) + 1;
         floorHeights[pathIndex(x, z)] = (trailer && trailer.contains(x,z)) ||
           getBlock(x, y, z) === BLOCK.WATER ? 0 : y;
@@ -5296,8 +5331,7 @@
 
   function playerIsInVisualOcean() {
     if (!OCEAN_ENABLED) return false;
-    const outsideIsland = player.pos[0] < WORLD_MIN || player.pos[0] > WORLD_MAX + 1 ||
-      player.pos[2] < WORLD_MIN || player.pos[2] > WORLD_MAX + 1;
+    const outsideIsland = !inland(Math.floor(player.pos[0]), Math.floor(player.pos[2]));
     return outsideIsland && player.pos[1] <= WATER_LEVEL + 1.15;
   }
 
@@ -6033,7 +6067,7 @@ function currentWaterIsDangerous() {
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     drawCoast(meshes.ocean, mvp, e, sky, horizon, sunAngle, dayAmount, time,
-      currentBiome(), getWaterStyleForBiome(), GAME_OPTIONS.fog, WORLD_MIN, WORLD_MAX);
+      currentBiome(), getWaterStyleForBiome(), GAME_OPTIONS.fog);
     gl.useProgram(voxelProgram);
     gl.depthMask(false);
     // The sky renderer also uses texture unit zero.
@@ -6162,6 +6196,7 @@ function currentWaterIsDangerous() {
     setWeaponUnlocked(false);
     currentChunkX = 999999;
     currentChunkZ = 999999;
+    inland = IslandShape.create(activeQuickBiome, currentSeed, WORLD_MIN, WORLD_MAX, ISLAND_WIDTH, runwayEastWest());
     // Center landmark and starting chunks.
     player.pos = [0.5, 18, 0.5];
     ensureChunks(true);
