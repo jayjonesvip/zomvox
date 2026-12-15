@@ -320,7 +320,7 @@
     'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight',
     'Space', 'ShiftLeft', 'ShiftRight'
   ]);
-  const BUILD_VERSION = configString(CONFIG, 'buildVersion', '2026.12.15.2');
+  const BUILD_VERSION = configString(CONFIG, 'buildVersion', '2026.12.15.3');
   let lastFrame = performance.now();
   const cycleStartedAt = performance.now();
   let fpsAvg = 60;
@@ -494,8 +494,13 @@
   let radioCommsTimer, delayedRadioTimer;
   let radioPriority = 0, quietUntil = 0, nextWarning = 0;
   const radioLines = new Map();
+  let nextExtractionTone = 0;
+  const extractionCalls = {
+    extraction: 'return', extractionExit: 'return', extractionRevive: 'return',
+    extractionHold: 'hold', extractionFinal: 'hold'
+  };
   const priorities = {
-    death: 6, huntComplete: 6, extraction: 5, bitten: 4, lowHealth: 4,
+    death: 6, huntComplete: 6, bitten: 4, lowHealth: 4,
     uav: 3, uavRear: 3, uavPair: 3, uavGroup: 3, dropIn: 3,
     lastOne: 2, postRevival: 2, recovered: 2, ammoCache: 2
   };
@@ -520,17 +525,34 @@
 
   function showRadioComms(key, duration = 3.4) {
     const lines = COMMS_CONFIG[key];
-    if (!radioComms || !radioCommsText || !lines) return false;
-    const priority = priorities[key] || 1;
-    if (priority <= radioPriority || (priority === 1 && performance.now() < quietUntil)) return false;
+    if (!radioComms || !radioCommsText) return false;
+    const extractionCall = extractionCalls[key];
+    const priority = extractionCall ? 5 : priorities[key] || 1;
+    // A change of zone state invalidates the previous instruction immediately.
+    const replacing = extractionCall && priority === radioPriority;
+    if (!replacing && (priority <= radioPriority || (priority === 1 && performance.now() < quietUntil))) return false;
     const index = radioLines.get(key) || 0;
-    const message = formatCommsMessage(Array.isArray(lines) ? lines[index % lines.length] : lines);
-    if (!message) return false;
+    const line = Array.isArray(lines) ? lines[index % lines.length] : lines;
+    if (!line) {
+      if (replacing) hideRadioComms();
+      return false;
+    }
+    const message = formatCommsMessage(line);
     radioLines.set(key, index + 1);
     radioPriority = priority;
     quietUntil = performance.now() + (duration + 4) * 1000;
     radioComms.classList.toggle('urgent', ['lowHealth', 'bitten', 'brute', 'surrounded'].includes(key));
-    sound('briefing');
+    if (extractionCall) {
+      radioComms.dataset.extraction = extractionCall;
+      // Keep the instruction current without replaying radio audio on every step.
+      if (performance.now() >= nextExtractionTone) {
+        sound('briefing');
+        nextExtractionTone = performance.now() + 1800;
+      }
+    } else {
+      delete radioComms.dataset.extraction;
+      sound('briefing');
+    }
     radioCommsText.textContent = message;
     const side = key === 'dropIn' && P.missions[attempt?.side];
     if (side) {
@@ -553,7 +575,7 @@
   }
 
   function hideRadioComms() {
-    radioPriority = quietUntil = 0;
+    radioPriority = quietUntil = nextExtractionTone = 0;
     clearTimeout(delayedRadioTimer);
     if (!radioComms) return;
     clearTimeout(radioCommsTimer);
@@ -4543,7 +4565,6 @@
     cameraStepOffsetY = 0;
     player.pos = [drop.x, drop.y + 1.2, drop.z];
     if (outside) {
-      mission.wasInside = false;
       player.yaw = Math.atan2(zone.x - drop.x, zone.z - drop.z);
       player.pitch = -.14;
     }
@@ -4556,9 +4577,15 @@
       if (!keep) stopEnemySounds(e);
       return keep;
     });
-    showToast(outside ? 'Revived outside extraction. Return to the beacon.' : 'Revived at the drop zone.');
     trackGameEvent('player_revived', { revive_location: outside ? 'outside_zone' : 'drop_zone' });
-    showRadioCommsLater('postRevival', 4.2, 1500);
+    if (mission.phase === PHASE_EXFIL) {
+      // An inside respawn will get the hold cue on the next uplink update.
+      mission.wasInside = false;
+      if (outside) showRadioComms('extractionRevive', 3.8);
+    } else {
+      showToast('Revived at the drop zone.');
+      showRadioCommsLater('postRevival', 4.2, 1500);
+    }
     requestPointerLockAfterUi();
   }
 
@@ -5404,9 +5431,11 @@
     if (inside !== mission.wasInside) {
       mission.wasInside = inside;
       if (inside) {
+        showRadioComms('extractionHold', 2.6);
         if (mission.uplinkSeconds > 0) sound('wave', .6);
         vibrate(32);
       } else {
+        showRadioComms('extractionExit', 3.2);
         vibrate([15, 40, 15]);
         sound('confirm', .7);
       }
@@ -5425,6 +5454,7 @@
     mission.uplinkSeconds = Math.min(EXFIL_SECONDS, mission.uplinkSeconds + dt);
     if (mission.uplinkSeconds >= EXFIL_SECONDS) completeQuickHunt();
     else if (secondsLeft() <= 3 && secondsLeft() < before) {
+      if (secondsLeft() === 3) showRadioComms('extractionFinal', 2.6);
       sound('confirm', .55);
       vibrate(14);
     }
@@ -5487,13 +5517,14 @@
     mission.phase = PHASE_EXFIL;
     trackGameEvent('extraction_available');
     mission.wasInside = false;
+    clearTimeout(delayedRadioTimer);
     if (!inLandingZone()) {
+      showRadioComms('extraction', 4.6);
       vibrate([30, 55, 30]);
       sound('wave', .75);
     }
     mission.zoneMarkers = buildZoneMarkers(mission.landingZone);
     nextSpawnTimer = Math.min(nextSpawnTimer, 1);
-    showRadioComms('extraction', 4.6);
   }
 
   function spawnThrownPickup(x, y, z, kind, angle, force = 4.2) {

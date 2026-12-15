@@ -17,7 +17,7 @@ window.ZOMVOX_CONFIG = {
     Bump this when you make visible changes so you can tell the browser
     loaded the newest version.
   */
-  buildVersion: '2026.12.15.2',
+  buildVersion: '2026.12.15.3',
 
   /*
     Seed used for deterministic world generation.
@@ -384,7 +384,11 @@ window.ZOMVOX_CONFIG = {
       Arrays rotate between lines. Use '' to disable a transmission.
     */
     dropIn: 'Clear {zombieTotal} infected on {islandName}, then return to the drop zone.',
-    extraction: ['Beacon live. Hold the drop zone for {extractionSeconds}s.', 'Head for the beacon. Hold for {extractionSeconds}s.'],
+    extraction: 'Get to extraction! Follow the cyan beacon at your drop zone.',
+    extractionHold: 'You’re in! Stay inside the green ring.',
+    extractionExit: 'Timer paused! Get back inside the cyan ring.',
+    extractionRevive: 'You’re back! Get to the cyan beacon to resume extraction.',
+    extractionFinal: 'Three seconds left! Stay in the ring!',
     huntComplete: ['Extraction confirmed. Good work.', 'Got you. Welcome back.'],
     bitten: ['You’re bitten. Break contact until you heal.', 'You took a bite. Keep your distance.'],
     recovered: ['You’re clear. Back to full strength.', 'Vitals steady. You’re good to go.'],
