@@ -60,6 +60,8 @@ body::after{
 .fieldOperation b{display:block;margin-top:4px;font-size:10px;color:#ced8d2}
 .fieldSignal{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:7px;color:#b8c3bd;font-size:8px}
 .fieldSignal i{width:7px;height:7px;border-radius:50%;background:var(--tactical-green);box-shadow:0 0 8px var(--tactical-green)}
+.fieldSignal.beacon, .fieldSignal.holding { color: var(--zone-color); }
+.fieldSignal.beacon i, .fieldSignal.holding i { background: currentColor; box-shadow: 0 0 8px currentColor; }
 .fieldSignal.warn i{background:var(--tactical-amber);box-shadow:0 0 8px var(--tactical-amber)}
 .fieldSignal.danger i{background:var(--tactical-red);box-shadow:0 0 9px var(--tactical-red)}
 
@@ -484,7 +486,7 @@ body.wounded:not(.stage-cleared) #healthStatus { display: block; }
 
 /* The compass, countdown and progress share the reticle's center. */
 #exfilHud {
-  --signal: #76ffdf;
+  --signal: var(--zone-color);
   position: fixed;
   z-index: 11;
   left: 50%;
@@ -492,7 +494,14 @@ body.wounded:not(.stage-cleared) #healthStatus { display: block; }
   color: var(--signal);
   pointer-events: none;
 }
-#exfilHud.paused { --signal: #ffd375; }
+#exfilHud, .fieldSignal.beacon { --zone-color: #55e5ff; }
+#exfilHud.holding, .fieldSignal.holding { --zone-color: #93ff59; }
+#exfilHud.holding .exfilSignal {
+  background: #092609f2;
+  box-shadow: 0 0 12px #72ff383b, 0 3px 14px #0009;
+}
+#exfilHud.holding #exfilValue { color: currentColor; }
+#exfilHud.holding #exfilFill { stroke-width: 4; }
 #exfilRing {
   position: absolute;
   width: 72px;

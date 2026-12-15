@@ -320,7 +320,7 @@
     'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight',
     'Space', 'ShiftLeft', 'ShiftRight'
   ]);
-  const BUILD_VERSION = configString(CONFIG, 'buildVersion', '2026.12.15.1');
+  const BUILD_VERSION = configString(CONFIG, 'buildVersion', '2026.12.15.2');
   let lastFrame = performance.now();
   const cycleStartedAt = performance.now();
   let fpsAvg = 60;
@@ -350,6 +350,7 @@
   const DEATH_BLOOD_DURATION = 2.45;
   const deathState = {
     active: false,
+    downedInZone: false,
     timer: 0,
     duration: DEATH_READY_DELAY,
     ready: false,
@@ -2066,6 +2067,7 @@
     uniform float uDay;
     uniform float uFog;
     uniform float uWaterStyle;
+    uniform vec3 uBeacon;
     uniform sampler2D uSurface;
     float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123); }
     float gridLine(vec2 uv){
@@ -2218,7 +2220,7 @@
       if(t < 45.5) return vec3(0.82, 0.82, 0.72); /* runway paint */
       if(t < 46.5) return vec3(0.44, 0.16, 0.66); /* toxic spitter zombie */
       if(t < 47.5) return vec3(0.22, 0.08, 0.34); /* dark spitter limbs */
-      if(t < 48.5) return vec3(0.20, 0.96, 0.88); /* extraction beacon */
+      if(t < 48.5) return uBeacon;
       if(t < 49.5) return vec3(0.35, 0.64, 0.14); /* meadow */
       if(t < 50.5) return vec3(0.52, 0.61, 0.22); /* reeds */
       if(t < 51.5) return vec3(0.68, 0.45, 0.20); /* dry grass */
@@ -2529,6 +2531,7 @@
     day: gl.getUniformLocation(voxelProgram, 'uDay'),
     fog: gl.getUniformLocation(voxelProgram, 'uFog'),
     surface: gl.getUniformLocation(voxelProgram, 'uSurface'),
+    beacon: gl.getUniformLocation(voxelProgram, 'uBeacon'),
     waterStyle: gl.getUniformLocation(voxelProgram, 'uWaterStyle')
   };
   const surfaceTile = Landscape.texture(gl);
@@ -2788,10 +2791,10 @@
     return true;
   }
 
-  // Only place treasure along dry paths the player can walk in both directions.
-  function buildCrates(zone) {
+  // Walk dry paths in order of walking distance. Both loot and revives need a
+  // route back to the beacon on foot, even across uneven terrain.
+  function* reachableGround(zone, minimum, radius) {
     const seen = new Uint8Array(floorHeights.length);
-    const spots = [];
     const start = pathIndex(zone.x, zone.z);
     pathQueue[0] = start;
     seen[start] = 1;
@@ -2802,10 +2805,8 @@
       const z = cell % pathWidth + WORLD_MIN - .5;
       const y = floorHeights[cell];
       const d = Math.hypot(x - zone.x, z - zone.z);
-      if (d > H.lootRadius) continue;
-      if (d >= 10 && !toxicBarrels.some(b => Math.hypot(b.x - x, b.z - z) < 4)) {
-        spots.push({ x, y, z, d });
-      }
+      if (d > radius) continue;
+      if (d >= minimum) yield { x, y, z, d };
       for (const offset of pathOffsets) {
         const next = cell + offset;
         const h = floorHeights[next];
@@ -2817,7 +2818,13 @@
         pathQueue[count++] = next;
       }
     }
+  }
 
+  function buildCrates(zone) {
+    const spots = [];
+    for (const spot of reachableGround(zone, 10, H.lootRadius)) {
+      if (!toxicBarrels.some(b => Math.hypot(b.x - spot.x, b.z - spot.z) < 4)) spots.push(spot);
+    }
     return H.placeLoot(currentSeed, spots);
   }
 
@@ -4380,6 +4387,7 @@
   function beginDeathSequence() {
     if (deathState.active || worldRebuildState.active) return;
     clearMovementInput();
+    deathState.downedInZone = mission.phase === PHASE_EXFIL && !mission.completed && inLandingZone();
     deathState.active = true;
     hideRadioComms();
     deathState.timer = 0;
@@ -4478,6 +4486,20 @@
     deathOverlay.classList.add('show', 'ready', 'reviving');
     void deathOverlay.offsetWidth;
   }
+  function extractionReviveSpot(zone) {
+    // Prefer a two-block walk back into the ring. On cramped islands keep a
+    // closer dry tile in reserve. Never put the player across an impassable gap.
+    let fallback = null;
+    for (const spot of reachableGround(zone, EXFIL_RADIUS + PLAYER_RADIUS, EXFIL_RADIUS + 4)) {
+      const { x, y, z, d } = spot;
+      if (collidesAt([x, y + .001, z]) || collidesAt([x, y + 1.2, z])) continue;
+      if (toxicBarrels.some(b => b.live && Math.hypot(b.x - x, b.z - z) < 3)) continue;
+      if (d >= EXFIL_RADIUS + 2 && Math.abs(y - zone.y) <= 1) return spot;
+      fallback ??= spot;
+    }
+    return fallback;
+  }
+
   function respawn() {
     clearMovementInput();
     deathState.active = false;
@@ -4515,8 +4537,16 @@
     deathText.textContent = 'Respond to Mission Command';
     deathFill.style.width = '0%';
     const zone = mission.landingZone;
+    const outside = deathState.downedInZone && extractionReviveSpot(zone);
+    deathState.downedInZone = false;
+    const drop = outside || zone;
     cameraStepOffsetY = 0;
-    player.pos = [zone.x, zone.y + 1.2, zone.z];
+    player.pos = [drop.x, drop.y + 1.2, drop.z];
+    if (outside) {
+      mission.wasInside = false;
+      player.yaw = Math.atan2(zone.x - drop.x, zone.z - drop.z);
+      player.pitch = -.14;
+    }
     player.vel = [0, 0, 0];
     currentChunkX = 999999;
     currentChunkZ = 999999;
@@ -4526,8 +4556,8 @@
       if (!keep) stopEnemySounds(e);
       return keep;
     });
-    showToast('Revived at the drop zone.');
-    trackGameEvent('player_revived');
+    showToast(outside ? 'Revived outside extraction. Return to the beacon.' : 'Revived at the drop zone.');
+    trackGameEvent('player_revived', { revive_location: outside ? 'outside_zone' : 'drop_zone' });
     showRadioCommsLater('postRevival', 4.2, 1500);
     requestPointerLockAfterUi();
   }
@@ -5363,6 +5393,10 @@
       Math.abs(player.pos[1] - mission.landingZone.y) <= 3 && !playerIsTouchingWater();
   }
 
+  function holdingExtraction() {
+    return mission.phase === PHASE_EXFIL && !deathState.active && (mission.completed || inLandingZone());
+  }
+
   function updateUplink(dt) {
     if (mission.completed) return;
     emitExtractionFlare(dt);
@@ -5405,7 +5439,7 @@
     exfilHud.hidden = !active;
     if (!active) return;
     const zone = mission.landingZone;
-    const holding = inLandingZone();
+    const holding = holdingExtraction();
     const paused = !holding && mission.uplinkSeconds > 0;
     const time = secondsLeft() + 's';
     const distance = Math.ceil(Math.hypot(horizontalZoneDistance(), zone.y - player.pos[1])) + 'm';
@@ -5656,7 +5690,9 @@
     } else if (mission.completed) {
       label = 'SECTOR SECURED';
     } else if (mission.phase === PHASE_EXFIL) {
-      label = 'EXTRACTION ACTIVE';
+      const holding = holdingExtraction();
+      label = holding ? 'EXTRACTING' : mission.uplinkSeconds > 0 ? 'UPLINK PAUSED' : 'EXTRACTION OPEN';
+      tone = holding ? 'holding' : 'beacon';
     } else if (mission.phase === PHASE_ZOMBIE_THREAT) {
       label = 'INFECTED CONTACT';
       tone = 'danger';
@@ -5916,6 +5952,9 @@ function currentWaterIsDangerous() {
     gl.uniform1f(loc.day, dayAmount);
     gl.uniform1f(loc.fog, GAME_OPTIONS.fog ? 1 : 0);
     gl.uniform1f(loc.waterStyle, getWaterStyleForBiome());
+    // Tint every signal block together, including flares already in flight.
+    if (holdingExtraction()) gl.uniform3f(loc.beacon, .24, 1, .055);
+    else gl.uniform3f(loc.beacon, .045, .76, 1);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D,surfaceTile);
     gl.uniform1i(loc.surface,0);
