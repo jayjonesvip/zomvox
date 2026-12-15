@@ -88,3 +88,17 @@ test('coastal detail is deterministic, stays off dry land and never needs a worl
     }
   }
 });
+
+
+test('open water covers cutouts with no seams or overlap, including around Tundra', () => {
+  const inland = (x,z) => x*x+z*z < 100 && !(z > 2 && Math.abs(x) < 3);
+  for (const biome of biomes) {
+    let dry = 0;
+    for (let x=-22; x<22; x++) for (let z=-22; z<22; z++) dry += +inland(x,z);
+    const mesh = coast.surface(-22,21,level,6,biome,land,types,inland);
+    assert.equal(area(mesh), 56**2-dry);
+    assert.ok(mesh.length < (44**2-dry)*24, 'deep ocean rows should be batched');
+    for (let i=0; i<mesh.length; i+=4) assert.ok(mesh[i+3]<0);
+    assert.equal(coast.surface(-22,21,level,0,biome,land,types,inland).length,0);
+  }
+});
