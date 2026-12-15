@@ -88,7 +88,19 @@ The island refreshes at midnight UTC. A hunt already in progress counts toward t
 
 **Survivor Record** tracks overall and per-biome results in local browser storage. It works offline and stays on this device. Clearing site data removes it. Previous versions counted individual lives, so those totals are kept separate. Reviving continues the same hunt. Giving up, rerolling or leaving an active island counts as an unsuccessful hunt when the browser delivers the page exit event.
 
-### XP, ranks and extraction chains
+### Side missions, medals and island mastery
+
+Mission Command offers one optional objective on landing. Earn **25 XP** for five headshot kills, opening three chests, extracting without a bite, recovering the artifact or getting three C4 eliminations, depending on that hunt’s assignment. Kills and chests count across revives. Completed objectives pay out when the hunt ends, even on a loss, except that the no-bite objective requires extraction. The bonus is separate from chain multipliers and never changes your grade. Daily retries repeat the same mission.
+
+Open **Survivor Record** to see your collection.
+
+- **Medals** tracks eight career achievements for eliminations, headshots, wins, streaks, wins on all seven islands and damage-free runs. Each medal unlocks once.
+- **Journal** holds five illustrated artifacts from each of the seven islands. Look for a floating diamond over the farthest chest. Finds save immediately, even if you later lose the hunt. Frontier hunts give a missing artifact until that island’s set is complete. Daily retries always yield the same item. Tap a discovered item to read its story.
+- **Mastery** tracks five goals separately on every island. Extract five times, eliminate 100 infected, earn an S grade, collect all five artifacts and extract once without damage or reviving. Complete all five to equip that island’s cosmetic crest on your lobby rank card. Select the equipped crest again to restore the rank emblem.
+
+Existing saves keep their totals, grades and island wins. A previously collected island relic unlocks the first journal entry on that island. Per-island eliminations and flawless extractions start with this update because older versions did not record those numbers.
+
+## XP, ranks and extraction chains
 
 Earn 2 XP per infected, 5 per opened crate and one XP per grade point. Your first Daily Island win each UTC day adds 50 XP. Existing Survivor Records receive credit for their kills, crates and the guaranteed 40 points per extraction. The first promotion takes 200 XP. Each subsequent level takes another 100 XP beyond the last requirement. The eight titles run from Rookie to Legend, and leveling continues after Legend. Ranks have no combat effects.
 
@@ -115,7 +127,7 @@ S starts at 90, A at 80, B at 70, C at 60 and D at 40. Giving up earns F. Grades
 
 ### Hidden crates
 
-Walk within reach to open a crate. Look for a floating turquoise diamond to collect one relic per biome. Hidden crates target dry routes 30–56 blocks from the shared drop and extraction point. The farthest chest carries the relic, usually at least 50 blocks out. On isolated terrain, placements can come closer to keep the loot reachable. Crates are optional and never block movement.
+Walk within reach to open a crate. A floating turquoise diamond marks the island artifact. Hidden crates target dry routes 30–56 blocks from the shared drop and extraction point. The farthest chest carries the relic, usually at least 50 blocks out. On isolated terrain, placements can come closer to keep the loot reachable. Crates are optional and never block movement.
 
 | Tier | Per-island roll | Reward |
 |---|---|---|
@@ -199,7 +211,7 @@ Common tuning options live in `config.js` under `window.ZOMVOX_CONFIG`. Edit tha
 
 ```js
 window.ZOMVOX_CONFIG = {
-  buildVersion: '2026.12.14.17',
+  buildVersion: '2026.12.14.18',
   initialSeed: 729641,
 
   environment: {
@@ -373,10 +385,13 @@ Mission Command uses an animated voxel portrait, text and the briefing sound. Su
 |-- remnants.js
 |-- weather.js
 |-- field-support.js
+|-- progression.js
+|-- record-art.js
 |-- hunts.js
 |-- hunt-ui.js
 |-- hunts.css
 |-- tests/hunts.test.cjs
+|-- tests/progression.test.cjs
 |-- styles.css
 |-- script.js
 |-- blaster.js
@@ -402,6 +417,8 @@ Mission Command uses an animated voxel portrait, text and the briefing sound. Su
 - `remnants.js` draws the small scenes on each island.
 - `weather.js` renders moving weather particles and adjusts sky color during passing weather.
 - `field-support.js` handles streak rewards, nearby infected and the UAV display.
+- `progression.js` defines side missions, artifact stories, medal requirements and island mastery.
+- `record-art.js` holds pixel art for artifacts, medals and island crests.
 - `hunts.js` contains the daily selection, loot rolls, scoring and record rules.
 - `hunt-ui.js` and `hunts.css` render the daily menu, report, sharing and career views.
 - `blaster.js` draws and animates the first-person model and charge meter.

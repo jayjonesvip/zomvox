@@ -319,7 +319,7 @@
     'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight',
     'Space', 'ShiftLeft', 'ShiftRight'
   ]);
-  const BUILD_VERSION = configString(CONFIG, 'buildVersion', '2026.12.14.17');
+  const BUILD_VERSION = configString(CONFIG, 'buildVersion', '2026.12.14.18');
   let lastFrame = performance.now();
   const cycleStartedAt = performance.now();
   let fpsAvg = 60;
@@ -531,6 +531,13 @@
     radioComms.classList.toggle('urgent', ['lowHealth', 'bitten', 'brute', 'surrounded'].includes(key));
     sound('briefing');
     radioCommsText.textContent = message;
+    const side = key === 'dropIn' && P.missions[attempt?.side];
+    if (side) {
+      const line = document.createElement('span');
+      line.className = 'bonusBrief';
+      line.textContent = 'Optional +' + P.missionXP + ' XP · ' + side.task;
+      radioCommsText.append(line);
+    }
     radioComms.hidden = false;
     radioComms.classList.add('show');
     clearTimeout(radioCommsTimer);
@@ -1332,6 +1339,7 @@
 
   let quickProgress = loadQuickProgress();
   const H = ZomVoxHunts;
+  const P = H.progress;
   const RECORD_KEY = 'zomvoxCareerV1';
   let career;
   try {
@@ -1340,7 +1348,7 @@
     career = H.load();
   }
   const huntUI = createHuntUI({ record: career, label: currentBiomeLabel, clock: formatRunTime,
-    url: runShareUrl, legacy: career.legacy, sound });
+    url: runShareUrl, legacy: career.legacy, sound, save: saveCareer });
   let dailyDay = null;
   let regularPerks = null;
   let attempt = null;
@@ -1372,6 +1380,14 @@
     applyGold();
     saveCareer();
   });
+
+  function checkSideMission() {
+    if (!attempt || attempt.sideAnnounced) return;
+    const goal = P.objective({ ...attempt, headshots: player.headshots });
+    if (!goal?.done) return;
+    attempt.sideAnnounced = true;
+    popMessage(goal.name + ' · +' + P.missionXP + ' XP', 'pickup perk small');
+  }
 
   function finishAttempt(won) {
     if (!attempt) return;
@@ -1660,7 +1676,7 @@
     const won = report.result.won;
     showRadioDecisionPrompt(won ? 'Extracted' : 'Signal lost', '', '', 0);
     hideRadioComms();
-    huntUI.result(report.result, report.news, report.rewards);
+    huntUI.result(report);
   }
 
   function beginHuntCompleteDecision() {
@@ -2750,12 +2766,11 @@
       reward = '+' + rounds + ' ammo';
     }
     if (box.relic) {
-      attempt.relic = true;
-      career.islands[attempt.biome].visited = true;
-      career.islands[attempt.biome].relic = true;
+      const name = P.collect(career, attempt, H.roll(currentSeed + 2339));
       saveCareer();
-      popMessage(currentBiomeLabel() + ' relic', 'pickup perk');
+      popMessage((attempt.newFind ? 'New · ' : '') + name, 'pickup perk');
     }
+    checkSideMission();
     showToast(H.tiers[tier] + ' crate · ' + reward, false, ['','ammo','perk','perk','c4'][tier]);
     sound('pickup', .8, 1 + tier * .06);
     spawnParticles(box.x, box.y + .7, box.z, 12, crateColors[tier]);
@@ -3775,7 +3790,7 @@
     player.grounded = true;
     sound('land', 1, 1, { surface: playerAudioSurface(), gait: 'land' });
     popMessage(chain ? 'CHAIN ' + (chain.length + 1) + ' · ' + H.multiplier(chain.length + 1) + '× XP' : 'TOUCHDOWN', 'pickup small');
-    showRadioComms('dropIn', 4.8);
+    showRadioComms('dropIn', 5.5);
     window.ZomVoxAnalytics?.levelStart(currentLocationLabel(), analyticsContext({
       hunt_number: analyticsState.huntStarts
     }));
@@ -4076,7 +4091,7 @@
       const blocked = blocksMovement(getBlock(Math.floor(orb.x), Math.floor(orb.y), Math.floor(orb.z)));
       const hit = Math.hypot(orb.x - player.pos[0], orb.z - player.pos[2]) < PLAYER_RADIUS + .17 &&
         orb.y >= player.pos[1] && orb.y <= player.pos[1] + PLAYER_HEIGHT;
-      if (hit && !blocked) damagePlayer(currentZombieDamage());
+      if (hit && !blocked) takeInfectedHit();
       if (hit || blocked || orb.life <= 0) {
         spawnParticles(orb.x, orb.y, orb.z, 9, 23);
         return false;
@@ -4097,7 +4112,7 @@
     if (e.windup > 0) return;
     if (inReach && enemyHasSight(e)) {
       if (stats.spitsBile) spawnBileSpit(e);
-      else damagePlayer(currentZombieDamage());
+      else takeInfectedHit();
     }
     e.attack = stats.attackCooldown;
     e.attackPose = .34;
@@ -4220,6 +4235,11 @@
 
   function canDamagePlayer() {
     return !(deathState.active || worldRebuildState.active || extractionState.active || mission.huntDecisionActive || player.invuln > 0 || isMenuOpen());
+  }
+
+  // Both melee and bile start bite recovery. Environmental damage does not count.
+  function takeInfectedHit() {
+    if (damagePlayer(currentZombieDamage()) && attempt) attempt.bitten = true;
   }
 
   function damagePlayer(amount, impactSound = null) {
@@ -4659,6 +4679,8 @@
       player.headshots++;
       player.lifeHeadshots++;
     }
+    if (attempt && options.source === 'c4') attempt.c4Kills++;
+    checkSideMission();
     pulseHitMarker('kill');
     spawnKillBurst(enemy.x, enemy.y + 1.1, enemy.z, enemy.big);
     if (options.source === 'c4') {
@@ -5975,6 +5997,10 @@ function currentWaterIsDangerous() {
     player.vel = [0, 0, 0];
     toxicBarrels = buildToxicBarrels();
     crates = attempt ? buildCrates(zone) : [];
+    if (attempt) {
+      attempt.side = P.chooseMission(H.roll(currentSeed + 1627), crates);
+      attempt.wasMastered = P.mastery(career.islands[attempt.biome]).mastered;
+    }
     crateTiles.clear();
     for (const crate of crates) crateTiles.add(pathIndex(crate.x, crate.z));
     rebuildMeshes();

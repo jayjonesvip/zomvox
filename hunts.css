@@ -62,7 +62,7 @@ body.gold-reticle #reticle:not(.hit):not(.kill):not(.on-target) .tick { backgrou
 #records h2 { font-size: 22px; margin: 0; }
 #records h3 { margin: 17px 0 8px; }
 #recordsClose { width: 44px; font-size: 22px; }
-#recordPages, #huntDecisionOverlay.hasReport .huntDecisionCard {
+#recordPages, #huntReport {
   overflow-y: auto;
   overscroll-behavior: contain;
   touch-action: pan-y;
@@ -89,6 +89,9 @@ body.gold-reticle #reticle:not(.hit):not(.kill):not(.on-target) .tick { backgrou
 #goldOption { color: var(--tactical-amber); line-height: 44px; }
 #huntDecisionOverlay.hasReport { padding: 10px; }
 #huntDecisionOverlay.hasReport .huntDecisionCard {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
   width: min(418px, 96vw);
   max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 20px);
 }
@@ -119,7 +122,20 @@ body.gold-reticle #reticle:not(.hit):not(.kill):not(.on-target) .tick { backgrou
 .reportTools button { flex: 1; min-height: 40px; font-size: 11px; }
 #scoreInfo, #copyResult { width: 100%; margin-bottom: 12px; font-size: 12px; }
 #copyResult { height: 90px; user-select: text; }
-.hasReport .huntDecisionActions { gap: 8px; }
+.hasReport .huntDecisionActions { gap: 8px; flex: none; }
+#huntReport { min-height: 0; scrollbar-width: thin; scrollbar-color: #47756e transparent; }
+#unlocks:not(:empty) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 5px 12px;
+  margin-top: 9px;
+  color: #ffda85;
+  font-size: 11px;
+}
+#unlocks span { display: inline-flex; align-items: center; gap: 5px; }
+#unlocks svg { width: 17px; height: 17px; flex: none; filter: drop-shadow(0 2px #0007); }
 .hasReport :is(#huntAccept,#huntDecline) { flex: 1; min-width: 0; padding: 8px 3px; min-height: 44px; font: 800 12px/1.2 system-ui,sans-serif; }
 body:has(.hasReport) :is(#toast,#mobileControls,#popFeed) { visibility: hidden; }
 
@@ -141,7 +157,9 @@ body:has(.hasReport) :is(#toast,#mobileControls,#popFeed) { visibility: hidden; 
   #huntDecisionOverlay.hasReport .huntDecisionCard { padding: 9px 12px; width: min(510px, 93vw); }
   .hasReport .briefingTopline { display: none; }
   .reportTop { margin: 0 0 6px; }
-  #gradeStamp { width: 51px; height: 51px; font-size: 34px; }
+  #gradeStamp { width: 48px; height: 48px; font-size: 32px; }
+  #unlocks:not(:empty) { margin-top: 4px; }
+  #recordNews, #commendations { font-size: 11px; }
   #gradeTitle { font-size: 16px; }
   #resultStats { grid-template-columns: repeat(6, 1fr); font-size: 9px; }
   #resultStats div { padding: 3px 0; }
@@ -248,6 +266,12 @@ body:has(.hasReport) :is(#toast,#mobileControls,#popFeed) { visibility: hidden; 
 }
 @media (max-height: 380px) {
   .hasReport .reportTools button { min-height: 32px; }
+  .hasReport .reportTools { margin: 4px 0 0; }
+  .hasReport .huntDecisionActions { padding-top: 4px; }
+  .hasReport .reportTop { margin-bottom: 3px; }
+  #gradeStamp { width: 42px; height: 42px; font-size: 28px; }
+  #reportIsland { margin: 0; }
+  #commendations:not(:empty) { margin-top: 3px; }
   #huntDecisionOverlay.hasReport .huntDecisionCard { padding-block: 5px; }
 }
 
@@ -293,4 +317,176 @@ body:has(.hasReport) :is(#toast,#mobileControls,#popFeed) { visibility: hidden; 
 }
 @media (orientation: portrait) and (max-height: 680px) {
   #mainMenuCard .startBtn, #dailyHunt:not([hidden]) { min-height: 46px; padding-block:5px; }
+}
+
+/* Optional missions use the existing drop-in radio and results card. */
+.bonusBrief {
+  display: block;
+  margin-top: 5px;
+  font-size: .94em;
+  color: #ffdf8c;
+}
+#sideResult { margin-top: 6px; color: #a9bdba; font-size: 12px; }
+#sideResult.complete { color: #b0fb80; }
+#careerHighlights { margin-top: 8px; color: #99daca; font-size: 12px; }
+#records[open] { height: min(736px, 94dvh); }
+#records :is(header,#recordNav) { flex-shrink: 0; }
+#records [hidden], #islandCrest[hidden] { display: none; }
+#recordNav {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  padding: 0 8px;
+  background: #080f11;
+  border-bottom: 1px solid #ffffff14;
+}
+#recordNav button, .finds button, .islandGoals button {
+  cursor: pointer;
+  min-height: 44px;
+  color: #b3c6c2;
+  font: 800 12px/1.2 system-ui,sans-serif;
+  background: transparent;
+  padding: 0 3px;
+  border: 0;
+  border-radius: 0;
+  touch-action: manipulation;
+}
+#recordNav button[aria-pressed="true"] {
+  color: #b3ff85;
+  background: linear-gradient(transparent,#92fe7912);
+  box-shadow: inset 0 -3px #94f66a;
+}
+#recordPages { flex: 1; min-height: 0; scrollbar-color: #35554a transparent; scrollbar-width: thin; }
+#recordPages section > h3:first-child { margin-top: 2px; }
+#recordPages h3 + p { margin: 5px 0 12px; }
+#records :is(button,summary):focus-visible { outline: 2px solid #b1f678; outline-offset: -2px; }
+#records :is(button:enabled,summary):hover { color: white; background-color: #89ffd509; }
+.medalRow, .journalIsland, .islandGoals {
+  background: linear-gradient(112deg,#1a302dcc,#101d20cc);
+  border: 1px solid #8fcec01f;
+  border-radius: 7px;
+  margin-top: 7px;
+}
+.medalRow {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  padding: 11px 14px;
+}
+.medalRibbon {
+  display: grid;
+  place-items: end center;
+  position: relative;
+  height: 46px;
+  width: 40px;
+  flex: none;
+  color: #859e9c;
+  filter: drop-shadow(0 3px 0 #030a0a88);
+}
+.medalRibbon::before {
+  content: "";
+  position: absolute;
+  inset: 0 2px 19px;
+  clip-path: polygon(0 0,100% 0,70% 100%,30% 100%);
+  background: repeating-linear-gradient(90deg,#2e4346 0 6px,#526767 6px 9px);
+}
+.medalRibbon span {
+  display: grid;
+  place-items: center;
+  background: #2a3a3c;
+  border: 3px solid #657b79;
+  box-shadow: inset 0 -3px #162225;
+  width: 34px;
+  height: 34px;
+  clip-path: polygon(0 20%,20% 20%,20% 0,80% 0,80% 20%,100% 20%,100% 80%,80% 80%,80% 100%,20% 100%,20% 80%,0 80%);
+}
+.medalRibbon svg { width: 16px; height: 16px; }
+.medalRow.earned {
+  background: linear-gradient(115deg,#45351e77,#172320 70%);
+  border-color: #ffd76545;
+}
+.earned .medalRibbon::before { background: linear-gradient(90deg,#147074 26%,#68efc8 26% 38%,#10706e 38% 62%,#68efc8 62% 74%,#147074 74%); }
+.earned .medalRibbon span { color: #714116; border-color: #ffe288; background: #ffbb3f; box-shadow: inset 0 -3px #cb6f24; }
+.medalInfo { flex: 1; min-width: 0; }
+.medalInfo > div, .journalHeading, .islandGoals li { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+.medalInfo strong, .journalHeading strong, .masteryBar strong { font-size: 14px; }
+.medalInfo span, .medalInfo b, .journalHeading span { color: #b7cdc6; font-size: 12px; }
+.medalInfo b { white-space: nowrap; font-size: 11px; }
+.earned .medalInfo b, .mastered summary b { color: #ffdb83; }
+.medalInfo progress, .masteryBar progress {
+  display: block;
+  appearance: none;
+  border: 0;
+  width: 100%;
+  margin-top: 7px;
+  height: 4px;
+  border-radius: 2px;
+  background: #344542;
+  overflow: hidden;
+  accent-color: #76e6c9;
+  --meter: #76e6c9;
+}
+.earned progress, .mastered progress { --meter: #ffd16d; }
+#recordPages :is(.medalInfo,.masteryBar) progress::-webkit-progress-bar { background: #344542; }
+#recordPages :is(.medalInfo,.masteryBar) progress::-webkit-progress-value { background: var(--meter); }
+#recordPages :is(.medalInfo,.masteryBar) progress::-moz-progress-bar { background: var(--meter); }
+.journalIsland { padding: 10px 12px; }
+.finds { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 6px; margin-top: 7px; }
+.finds button {
+  display: grid;
+  place-items: center;
+  background: radial-gradient(ellipse at bottom,#275852,#102520);
+  border: 1px solid #579d8c99;
+  border-radius: 5px;
+  height: clamp(46px,14vw,64px);
+}
+.finds svg { width: min(75%,40px); height: 38px; filter: drop-shadow(0 3px #0006); }
+.finds button:disabled { background: #0c1718; border-color: #ffffff0c; cursor: default; opacity: 1; }
+.finds button[aria-pressed="true"] { border-color: #97ffe0; box-shadow: inset 0 -3px #6ef5d5; }
+.findCaption:not(:empty) { font-size: 12px; color: #c3d3ca; margin-top: 9px; }
+.findCaption strong { display: block; color: #85f5d6; font-size: 13px; }
+.islandGoals summary { display: flex; align-items: center; cursor: pointer; gap: 12px; padding: 10px 12px; }
+.islandGoals summary::-webkit-details-marker { display: none; }
+.islandGoals[open] { border-color: #69bc9e66; }
+.islandShield {
+  width: 38px;
+  aspect-ratio: 9/10;
+  flex: none;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(120deg,#306363 0 49%,#224845 49%);
+  clip-path: polygon(50% 0,100% 14%,100% 73%,50% 100%,0 73%,0 14%);
+}
+.islandShield svg { width: 60%; height: 60%; filter: drop-shadow(0 2px #0e1a1c); }
+.islandGoals:not(.mastered) .islandShield { filter: saturate(.5); }
+#islandCrest, .mastered .islandShield { background: linear-gradient(120deg,#36465b 49%,#203243 49%); box-shadow: inset 0 7px #ffdd80,inset 0 -10px #daa344; }
+.masteryBar { flex: 1; }
+.islandGoals summary b { font-size: 12px; }
+.expand { width: 8px; height: 8px; border: solid #accec3; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.islandGoals[open] .expand { transform: rotate(225deg); }
+.islandGoals ul { color: #cddad7; margin: 0 12px 8px; padding: 0; font-size: 12px; }
+.islandGoals li { line-height: 1.35; padding: 6px 0; border-top: 1px solid #ffffff12; }
+.islandGoals li.complete b { color: #abf581; }
+.islandGoals button { width: 100%; border-top: 1px solid #ffe19833; color: #ffdb83; background: #fdb4390d; }
+@media (max-width: 960px), (max-height: 540px) {
+  #islandCrest { width: 30px; }
+}
+@media (max-width: 360px) {
+  #islandCrest { width: 26px; }
+  #recordNav button { font-size: 11px; }
+  #huntDecisionOverlay.hasReport .huntDecisionCard { padding: 10px; }
+  .hasReport .reportTop { margin: 6px 0; }
+  #gradeStamp { height: 56px; width: 56px; font-size: 36px; }
+  #recordNav { padding: 0 2px; }
+  .medalRow { gap: 9px; padding: 9px; }
+  .journalIsland { padding: 9px; }
+  .finds { gap: 4px; }
+  .islandGoals summary { gap: 9px; }
+}
+@media (max-height: 540px) {
+  #records header { padding: 2px 12px; }
+  #records header small { display: none; }
+  #records header h2 { font-size: 18px; }
+  #recordPages { padding-block: 8px; }
+  .bonusBrief { margin-top: 2px; }
+  #sideResult { margin-top: 3px; font-size: 11px; }
 }
