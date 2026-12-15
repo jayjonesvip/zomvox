@@ -13,6 +13,7 @@ window.createVoxelBlaster = function createVoxelBlaster(gl, { createProgram, pus
     uniform float uCharge;
     uniform vec3 uFinish[5];
     uniform float uStudio;
+    uniform mediump float uStyle;
     varying vec3 vColor;
     varying vec2 vUv;
     varying float vPanel;
@@ -35,7 +36,8 @@ window.createVoxelBlaster = function createVoxelBlaster(gl, { createProgram, pus
         float lit = step(aType - 10.0, uCharge + 0.001);
         color = mix(vec3(0.08, 0.17, 0.19), vec3(0.33, 1.0, 0.87), lit);
       }
-      vColor = color;
+      // Keep reflected light and charge indicators neutral on the starter finish.
+      vColor = uStyle < 0.0 ? vec3(dot(color, vec3(.2126,.7152,.0722))) : color;
       vUv = aUv;
       gl_Position = uProjection * uPose * vec4(aPosition, 1.0);
     }
@@ -85,10 +87,12 @@ window.createVoxelBlaster = function createVoxelBlaster(gl, { createProgram, pus
     return new Float32Array(skin.colors.flatMap(hex =>
       hex.slice(1).match(/../g).map(n => parseInt(n,16) / 255)));
   });
+  // Material patterns are independent of the order of tiles in the collection.
+  const patterns = { graphite: -1, frontier: 0, arctic: 1, rust: 2, toxic: 3, obsidian: 4, gold: 5, infected: 6 };
   function setFinish(skin) {
     const index = ZomVoxHunts.skins.list.indexOf(skin);
     gl.useProgram(program);
-    gl.uniform1f(style, index);
+    gl.uniform1f(style, patterns[skin.id]);
     gl.uniform3fv(finish, palettes[index]);
   }
 
