@@ -277,3 +277,15 @@
   #skinDetails { min-height: 56px; }
   .skinControls { inset: auto 4px 4px; }
 }
+
+/* The bonus tile only appears after redemption. Keep the nine finishes together. */
+#skinGallery.withGift { grid-template-columns: repeat(3,minmax(0,1fr)); }
+#skinGallery.withGift .skinThumb { width: min(84%,80px); }
+@media (orientation: landscape) and (min-height: 541px) {
+  #skinGallery.withGift { grid-auto-rows: minmax(108px,1fr); }
+}
+@media (max-height: 720px) {
+  #skinGallery.withGift { grid-auto-rows: minmax(58px,1fr); }
+  #skinGallery.withGift .skinThumb { width: min(76%,64px); }
+  #skinGallery.withGift button { gap: 2px; }
+}

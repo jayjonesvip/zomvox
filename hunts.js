@@ -152,6 +152,7 @@ const ZomVoxHunts = (() => {
     record.sGrades = raw?.sGrades == null
       ? Math.max(record.perfect, bestS(record.islands), bestS(record.days)) : count(raw.sGrades);
     record.barrels = count(raw?.barrels);
+    record.neonPulse = raw?.neonPulse === true;
     record.skin = skins.selected(record, raw?.skin).id;
     return record;
   }

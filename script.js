@@ -319,7 +319,7 @@
     'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight',
     'Space', 'ShiftLeft', 'ShiftRight'
   ]);
-  const BUILD_VERSION = configString(CONFIG, 'buildVersion', '2026.12.14.22');
+  const BUILD_VERSION = configString(CONFIG, 'buildVersion', '2026.12.14.23');
   let lastFrame = performance.now();
   const cycleStartedAt = performance.now();
   let fpsAvg = 60;
@@ -1171,6 +1171,7 @@
         splash.classList.add('hide');
         setTimeout(() => {
           splash.style.display = 'none';
+          redeemSkinLink();
           updateAmbientSound(true);
         }, 420);
       }, 180);
@@ -1370,6 +1371,30 @@
       return false;
     }
   }
+
+  // Opening a gift in another tab must not let the next hunt save erase it.
+  window.addEventListener('storage', event => {
+    if (event.key !== RECORD_KEY || !event.newValue || career.neonPulse) return;
+    try {
+      if (JSON.parse(event.newValue)?.neonPulse === true) career.neonPulse = true;
+    } catch (_) { /* Ignore malformed records from other tabs. */ }
+  });
+
+  async function redeemSkinLink() {
+    const hash = location.hash;
+    const gift = await H.skins.redeemGift(career, hash);
+    if (!gift) return;
+    const saved = !gift.fresh || saveCareer();
+    if (saved && location.hash === hash) {
+      try { history.replaceState(history.state, '', location.href.split('#')[0]); }
+      catch (_) { /* Some embedded browsers restrict changing history. */ }
+    }
+    // Following a fragment in a running game must never take over a hunt.
+    if (menu.style.display !== 'none') skinUI.showGift(gift, saved);
+  }
+  window.addEventListener('hashchange', () => {
+    if (splash.style.display === 'none') redeemSkinLink();
+  });
 
   function applyGold() {
     document.body.classList.toggle('gold-reticle', career.gold && career.goldOn);

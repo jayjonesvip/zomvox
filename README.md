@@ -105,6 +105,8 @@ A check marks your equipped skin. Inspecting a locked one shows its requirement 
 | Gold | Earn 25 S grades |
 | Infected | Eliminate 5,000 infected |
 
+A bonus finish appears when you open a valid gift link. It stays in the collection on that browser. You can use the same link on another device or after clearing local data. Opening the link leaves your equipped skin and career milestones unchanged.
+
 After your first extraction, open **Skins** to equip the original orange and white Frontier finish. Existing careers with a win already have it unlocked. Older careers retain their levels, kills and island wins. Barrel tracking starts with this version. For S grades the game credits the largest of three existing counts to avoid counting the same run twice. Those counts are perfect runs, islands with an S best and days with an S best. The legendary gold reticle is independent of the Gold finish.
 
 ## Side missions, medals and island mastery
@@ -230,7 +232,7 @@ Common tuning options live in `config.js` under `window.ZOMVOX_CONFIG`. Edit tha
 
 ```js
 window.ZOMVOX_CONFIG = {
-  buildVersion: '2026.12.14.22',
+  buildVersion: '2026.12.14.23',
   initialSeed: 729641,
 
   environment: {

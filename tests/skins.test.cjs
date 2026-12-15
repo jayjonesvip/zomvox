@@ -103,3 +103,27 @@ test('each equipped finish has a distinct readable glow shared with its icon', (
   }
   assert.equal(glows.size, skins.list.length);
 });
+
+test('the gift stays hidden until claimed and can then be equipped across saves', () => {
+  for (const neonPulse of [undefined, false, 'true', 1]) {
+    const locked = H.load({skin:'pulse', neonPulse, kills:9000, wins:100, sGrades:50});
+    assert.equal(locked.skin, 'graphite');
+    assert.ok(!skins.visible(locked).includes(skins.get('pulse')));
+  }
+  const career = H.load({neonPulse:true, wins:1, skin:'frontier'});
+  assert.equal(career.skin, 'frontier');
+  assert.deepEqual(skins.collected(career).map(s => s.id), ['graphite','frontier','pulse']);
+  assert.ok(skins.visible(career).includes(skins.get('pulse')));
+  career.skin = 'pulse';
+  assert.equal(H.load(JSON.parse(JSON.stringify(career))).skin, 'pulse');
+  assert.deepEqual(H.saveResult(career, run()).finishes, []);
+});
+
+test('unknown gift codes and skin names grant no unlocks or career changes', async () => {
+  const career = H.load({wins:1, skin:'frontier'});
+  const before = JSON.stringify(career);
+  for (const hash of ['', '#gift=', '#gift=gold', '#gift=pulse', '#gift=' + '0'.repeat(24), '#gift=__proto__']) {
+    assert.equal(await skins.redeemGift(career, hash), null);
+  }
+  assert.equal(JSON.stringify(career), before);
+});
