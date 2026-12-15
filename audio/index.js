@@ -171,14 +171,46 @@
     window.addEventListener(eventName, resumeAudioFromGesture, { passive: true });
   }
 
+  let activeCommand = null;
+  function playCommand(score) {
+    activeCommand?.stop();
+    if (!sfxEnabled || !score.beats.length) return null;
+    const ctx = getAudio();
+    if (!ctx) return null;
+    const source = ctx.createBufferSource();
+    source.buffer = CommandRadio.render(ctx, score, audioBuffers.get('commandRadio'));
+    const start = ctx.currentTime + .01;
+    const route = routeVoice({ node: source, end: start + score.duration }, 'voice', { routeGain: .72 });
+    const handle = {
+      elapsed: () => ctx.currentTime - start - Math.min(.12,ctx.outputLatency || 0),
+      stop() {
+        if (activeCommand !== handle) return;
+        activeCommand = null;
+        source.stop();
+        route.stop();
+      }
+    };
+    activeCommand = handle;
+    source.onended = () => {
+      if (activeCommand === handle) activeCommand = null;
+      route.stop();
+    };
+    source.start(start);
+    return handle;
+  }
+
   window.ZomVoxSound = {
+    playCommand,
     get running() { return !!audioCtx && audioCtx.state === 'running'; },
 
     start() {
       return Promise.resolve(!!getAudio());
     },
 
-    setEnabled(value) { sfxEnabled = !!value; },
+    setEnabled(value) {
+      sfxEnabled = !!value;
+      if (!sfxEnabled) activeCommand?.stop();
+    },
 
     setAmbientEnabled(value) {
       ambientEnabled = !!value;

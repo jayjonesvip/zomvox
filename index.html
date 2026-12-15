@@ -42,10 +42,10 @@
 <link rel="preload" as="image" href="assets/island-wide.jpg" media="(orientation: landscape)" />
 <link rel="preload" as="image" href="assets/island-tall.jpg" media="(orientation: portrait)" />
 <link rel="preload" as="image" href="assets/title.svg" />
-<link rel="stylesheet" href="styles.css?v=2026.12.15.7" />
-<link rel="stylesheet" href="hud-theme.css?v=2026.12.15.7" />
-<link rel="stylesheet" href="hunts.css?v=2026.12.15.7" />
-<link rel="stylesheet" href="skins.css?v=2026.12.15.7" />
+<link rel="stylesheet" href="styles.css?v=2026.12.15.8" />
+<link rel="stylesheet" href="hud-theme.css?v=2026.12.15.8" />
+<link rel="stylesheet" href="hunts.css?v=2026.12.15.8" />
+<link rel="stylesheet" href="skins.css?v=2026.12.15.8" />
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
@@ -194,7 +194,44 @@
 <div id="uavTimer">UAV <b id="uavSeconds">30s</b></div>
 </div>
 <div id="radioComms" class="radioComms" aria-live="polite" hidden>
-  <img class="radioCommsAvatar" src="assets/radio-operator.svg?v=2026.12.15.7" alt="" aria-hidden="true" />
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" shape-rendering="crispEdges" class="radioCommsAvatar" aria-hidden="true">
+    <rect width="96" height="96" rx="14" fill="#07100c"/>
+    <rect x="10" y="13" width="76" height="70" rx="8" fill="#101b16"/>
+    <rect x="18" y="21" width="60" height="48" fill="#b88a5f"/>
+    <rect x="18" y="21" width="16" height="16" fill="#d3a77b"/>
+    <rect x="34" y="21" width="16" height="16" fill="#c49367"/>
+    <rect x="50" y="21" width="16" height="16" fill="#a8754e"/>
+    <rect x="66" y="21" width="12" height="16" fill="#7b5239"/>
+    <rect x="22" y="37" width="14" height="14" fill="#10191d"/>
+    <rect x="58" y="37" width="14" height="14" fill="#10191d"/>
+    <rect x="25" y="39" width="8" height="5" fill="#80f1ff"/>
+    <rect x="61" y="39" width="8" height="5" fill="#80f1ff"/>
+    <rect x="14" y="34" width="8" height="25" fill="#161f25"/>
+    <rect x="74" y="34" width="8" height="25" fill="#161f25"/>
+    <rect x="11" y="39" width="8" height="15" fill="#7e8b8f"/>
+    <rect x="77" y="39" width="8" height="15" fill="#7e8b8f"/>
+    <rect x="22" y="15" width="52" height="7" fill="#4d5960"/>
+    <rect x="61" y="59" width="20" height="6" fill="#1a2429"/>
+    <rect x="78" y="55" width="7" height="7" fill="#9df57c"/>
+    <rect x="69" y="12" width="10" height="9" fill="#5f6668"/>
+    <rect x="17" y="69" width="62" height="8" fill="#09110e"/>
+    <rect x="22" y="74" width="52" height="4" fill="#24362c"/>
+    <g id="operatorBrows" fill="#25201f"><path d="M21 30h13v3h5v4H27v-2h-6zM74 30H61v3h-5v4h12v-2h6z"/></g>
+    <g id="operatorJaw">
+      <rect x="32" y="56" width="30" height="10" fill="#b88a5f"/>
+      <path fill="#6b412d" d="M22 55h6v4h6v4h27v-4h8v-5h5v11H64v6H32v-3H22z"/>
+    </g>
+    <path fill="#97694b" d="M32 57h4v3h-4zM60 57h4v3h-4zM43 47h8v4h-8z"/>
+    <path fill="#132e3c" d="M11 84v-9h19v-6h6v5h24v-5h7v6h18v9z"/>
+    <path fill="#426271" d="M14 75h14v4H14zM68 75h14v4H68zM32 73h5v5h7v5h-6v-4h-6zM65 73h-5v5h-7v5h6v-4h6z"/>
+    <path fill="#7596a2" d="M25 15h41v3H25zM11 39h8v6h-8zM77 39h8v6h-8z"/>
+    <g id="operatorLids"><path fill="#b2815b" d="M22 37h14v14H22zM58 37h14v14H58z"/><path stroke="#201618" stroke-width="3" d="M22 45h14M58 45h14"/></g>
+    <path id="operatorMouth" fill="#241412" d="M38 57h18v2H38Z"/>
+    <path id="operatorTeeth" fill="#efdbc1"/>
+    <path id="operatorTongue" fill="#b15c4c"/>
+    <path fill="#1c292d" d="M80 51h5v11H68v4H55v-9h13v1h12z"/>
+    <rect id="operatorLamp" x="57" y="59" width="7" height="5" fill="#31715a"/>
+  </svg>
   <div class="radioCommsBubble">
     <div class="radioCommsKicker">Mission Command<span class="radioMeter" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span></div>
     <div id="radioCommsText">Follow your objective.</div>
@@ -438,7 +475,7 @@
   </div>
   <button id="updateReload" type="button">Reload</button>
 </div>
-<script src="config.js?v=2026.12.15.7"></script>
+<script src="config.js?v=2026.12.15.8"></script>
 <script src="sound.js"></script>
 <script src="audio/audio-config.js"></script>
 <script src="audio/dsp.js"></script>
@@ -447,30 +484,31 @@
 <script src="audio/voice.js"></script>
 <script src="audio/mixer-runtime.js"></script>
 <script src="audio/ambience.js"></script>
-<script src="audio/index.js?v=2026.12.15.7"></script>
-<script src="notifications.js?v=2026.12.15.7"></script>
-<script src="analytics.js?v=2026.12.15.7"></script>
-<script src="skins.js?v=2026.12.15.7"></script>
-<script src="skin-ui.js?v=2026.12.15.7"></script>
-<script src="blaster.js?v=2026.12.15.7"></script>
-<script src="progression.js?v=2026.12.15.7"></script>
-<script src="record-art.js?v=2026.12.15.7"></script>
-<script src="hunts.js?v=2026.12.15.7"></script>
-<script src="hunt-ui.js?v=2026.12.15.7"></script>
-<script src="weather.js?v=2026.12.15.7"></script>
-<script src="terminal.js?v=2026.12.15.7"></script>
-<script src="trailer.js?v=2026.12.15.7"></script>
-<script src="pickups.js?v=2026.12.15.7"></script>
-<script src="vegetation.js?v=2026.12.15.7"></script>
-<script src="terrain.js?v=2026.12.15.7"></script>
-<script src="landscape.js?v=2026.12.15.7"></script>
-<script src="remnants.js?v=2026.12.15.7"></script>
-<script src="canopy.js?v=2026.12.15.7"></script>
-<script src="islands.js?v=2026.12.15.7"></script>
-<script src="coast.js?v=2026.12.15.7"></script>
-<script src="sky.js?v=2026.12.15.7"></script>
-<script src="infected.js?v=2026.12.15.7"></script>
-<script src="field-support.js?v=2026.12.15.7"></script>
-<script src="script.js?v=2026.12.15.7"></script>
+<script src="audio/command.js?v=2026.12.15.8"></script>
+<script src="audio/index.js?v=2026.12.15.8"></script>
+<script src="notifications.js?v=2026.12.15.8"></script>
+<script src="analytics.js?v=2026.12.15.8"></script>
+<script src="skins.js?v=2026.12.15.8"></script>
+<script src="skin-ui.js?v=2026.12.15.8"></script>
+<script src="blaster.js?v=2026.12.15.8"></script>
+<script src="progression.js?v=2026.12.15.8"></script>
+<script src="record-art.js?v=2026.12.15.8"></script>
+<script src="hunts.js?v=2026.12.15.8"></script>
+<script src="hunt-ui.js?v=2026.12.15.8"></script>
+<script src="weather.js?v=2026.12.15.8"></script>
+<script src="terminal.js?v=2026.12.15.8"></script>
+<script src="trailer.js?v=2026.12.15.8"></script>
+<script src="pickups.js?v=2026.12.15.8"></script>
+<script src="vegetation.js?v=2026.12.15.8"></script>
+<script src="terrain.js?v=2026.12.15.8"></script>
+<script src="landscape.js?v=2026.12.15.8"></script>
+<script src="remnants.js?v=2026.12.15.8"></script>
+<script src="canopy.js?v=2026.12.15.8"></script>
+<script src="islands.js?v=2026.12.15.8"></script>
+<script src="coast.js?v=2026.12.15.8"></script>
+<script src="sky.js?v=2026.12.15.8"></script>
+<script src="infected.js?v=2026.12.15.8"></script>
+<script src="field-support.js?v=2026.12.15.8"></script>
+<script src="script.js?v=2026.12.15.8"></script>
 </body>
 </html>
