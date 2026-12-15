@@ -320,7 +320,7 @@
     'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight',
     'Space', 'ShiftLeft', 'ShiftRight'
   ]);
-  const BUILD_VERSION = configString(CONFIG, 'buildVersion', '2026.12.15.3');
+  const BUILD_VERSION = configString(CONFIG, 'buildVersion', '2026.12.15.4');
   let lastFrame = performance.now();
   const cycleStartedAt = performance.now();
   let fpsAvg = 60;
@@ -350,7 +350,6 @@
   const DEATH_BLOOD_DURATION = 2.45;
   const deathState = {
     active: false,
-    downedInZone: false,
     timer: 0,
     duration: DEATH_READY_DELAY,
     ready: false,
@@ -4409,7 +4408,6 @@
   function beginDeathSequence() {
     if (deathState.active || worldRebuildState.active) return;
     clearMovementInput();
-    deathState.downedInZone = mission.phase === PHASE_EXFIL && !mission.completed && inLandingZone();
     deathState.active = true;
     hideRadioComms();
     deathState.timer = 0;
@@ -4460,6 +4458,11 @@
       uplink_seconds: Math.floor(mission.uplinkSeconds),
       best_streak: run.bestCombo
     });
+    // Record the interrupted hold before clearing it. Walking out alive still pauses.
+    if (mission.phase === PHASE_EXFIL && !mission.completed) {
+      mission.uplinkSeconds = 0;
+      mission.wasInside = false;
+    }
     deathFill.style.width = '0%';
     deathOverlay.classList.remove('show', 'ready', 'cinematic', 'awaiting-choice', 'reviving');
     void deathOverlay.offsetWidth;
@@ -4509,17 +4512,11 @@
     void deathOverlay.offsetWidth;
   }
   function extractionReviveSpot(zone) {
-    // Prefer a two-block walk back into the ring. On cramped islands keep a
-    // closer dry tile in reserve. Never put the player across an impassable gap.
-    let fallback = null;
-    for (const spot of reachableGround(zone, EXFIL_RADIUS + PLAYER_RADIUS, EXFIL_RADIUS + 4)) {
-      const { x, y, z, d } = spot;
-      if (collidesAt([x, y + .001, z]) || collidesAt([x, y + 1.2, z])) continue;
-      if (toxicBarrels.some(b => b.live && Math.hypot(b.x - x, b.z - z) < 3)) continue;
-      if (d >= EXFIL_RADIUS + 2 && Math.abs(y - zone.y) <= 1) return spot;
-      fallback ??= spot;
-    }
-    return fallback;
+    const ground = reachableGround(zone, EXFIL_RADIUS + PLAYER_RADIUS, FieldSupport.reviveDistance + 4);
+    return FieldSupport.extractionDrop(ground, ({ x, y, z }) =>
+      !collidesAt([x, y + .001, z]) && !collidesAt([x, y + 1.2, z]) &&
+      !crateTiles.has(pathIndex(x, z)) &&
+      !toxicBarrels.some(b => b.live && Math.hypot(b.x - x, b.z - z) < 3));
   }
 
   function respawn() {
@@ -4559,8 +4556,8 @@
     deathText.textContent = 'Respond to Mission Command';
     deathFill.style.width = '0%';
     const zone = mission.landingZone;
-    const outside = deathState.downedInZone && extractionReviveSpot(zone);
-    deathState.downedInZone = false;
+    // Once extraction opens, every revive uses the same distance rule.
+    const outside = mission.phase === PHASE_EXFIL && !mission.completed && extractionReviveSpot(zone);
     const drop = outside || zone;
     cameraStepOffsetY = 0;
     player.pos = [drop.x, drop.y + 1.2, drop.z];
@@ -4577,12 +4574,13 @@
       if (!keep) stopEnemySounds(e);
       return keep;
     });
-    trackGameEvent('player_revived', { revive_location: outside ? 'outside_zone' : 'drop_zone' });
-    if (mission.phase === PHASE_EXFIL) {
-      // An inside respawn will get the hold cue on the next uplink update.
-      mission.wasInside = false;
-      if (outside) showRadioComms('extractionRevive', 3.8);
-    } else {
+    trackGameEvent('player_revived', {
+      revive_location: outside ? 'outside_zone' : 'drop_zone',
+      revive_distance: Math.round(horizontalZoneDistance())
+    });
+    if (outside) {
+      showRadioComms('extractionRevive', 3.8);
+    } else if (mission.phase !== PHASE_EXFIL) {
       showToast('Revived at the drop zone.');
       showRadioCommsLater('postRevival', 4.2, 1500);
     }
@@ -5472,7 +5470,7 @@
     const holding = holdingExtraction();
     const paused = !holding && mission.uplinkSeconds > 0;
     const time = secondsLeft() + 's';
-    const distance = Math.ceil(Math.hypot(horizontalZoneDistance(), zone.y - player.pos[1])) + 'm';
+    const distance = Math.round(Math.hypot(horizontalZoneDistance(), zone.y - player.pos[1])) + 'm';
     const bearing = Math.atan2(zone.x - player.pos[0], zone.z - player.pos[2]);
     exfilHud.classList.toggle('holding', holding);
     exfilHud.classList.toggle('paused', paused);

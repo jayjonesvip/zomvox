@@ -67,3 +67,17 @@ test('warnings require nearby threats at a similar height on three sides or a cl
   assert.equal(S.scan(player, crowd).warning, null);
   assert.equal(S.scan(player, [...crowd, infected(1,-4,brute)]).warning, 'surrounded');
 });
+
+test('extraction revives target 15 blocks from the beacon instead of the ring edge', () => {
+  const ground = [6, 7, 12, 14.7, 15, 15, 16].map(d => ({ d }));
+  assert.equal(S.extractionDrop(ground, () => true), ground[4]);
+  assert.equal(S.extractionDrop(ground, spot => spot.d !== 15), ground[3]);
+  assert.equal(S.extractionDrop(ground, spot => spot.d >= 16), ground[6]);
+});
+
+test('a constrained island uses the closest safe distance, skipping obstructed ground', () => {
+  const ground = [5.5, 8, 11, 14, 15, 17].map(d => ({ d }));
+  assert.equal(S.extractionDrop(ground, s => s.d < 12), ground[2]);
+  assert.equal(S.extractionDrop(ground, s => s.d < 12 || s.d > 16), ground[5]);
+  assert.equal(S.extractionDrop(ground, () => false), null);
+});

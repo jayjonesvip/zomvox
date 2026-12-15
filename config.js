@@ -17,7 +17,7 @@ window.ZOMVOX_CONFIG = {
     Bump this when you make visible changes so you can tell the browser
     loaded the newest version.
   */
-  buildVersion: '2026.12.15.3',
+  buildVersion: '2026.12.15.4',
 
   /*
     Seed used for deterministic world generation.
@@ -387,7 +387,7 @@ window.ZOMVOX_CONFIG = {
     extraction: 'Get to extraction! Follow the cyan beacon at your drop zone.',
     extractionHold: 'You’re in! Stay inside the green ring.',
     extractionExit: 'Timer paused! Get back inside the cyan ring.',
-    extractionRevive: 'You’re back! Get to the cyan beacon to resume extraction.',
+    extractionRevive: 'Timer reset! Return to the cyan beacon and hold for {extractionSeconds}s.',
     extractionFinal: 'Three seconds left! Stay in the ring!',
     huntComplete: ['Extraction confirmed. Good work.', 'Got you. Welcome back.'],
     bitten: ['You’re bitten. Break contact until you heal.', 'You took a bite. Keep your distance.'],
