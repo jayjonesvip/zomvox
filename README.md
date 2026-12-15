@@ -88,7 +88,25 @@ The island refreshes at midnight UTC. A hunt already in progress counts toward t
 
 **Survivor Record** tracks overall and per-biome results in local browser storage. It works offline and stays on this device. Clearing site data removes it. Previous versions counted individual lives, so those totals are kept separate. Reviving continues the same hunt. Giving up, rerolling or leaving an active island counts as an unsuccessful hunt when the browser delivers the page exit event.
 
-### Side missions, medals and island mastery
+### Blaster skins
+
+Select **Skins** on the home screen to browse the collection. Each icon previews a finish on the rotating 3D model. Drag to turn it, or focus the model and use the arrow keys. The rotation control pauses or restarts the turntable. Automatic rotation starts paused when reduced motion is enabled.
+
+A check marks your equipped skin. Inspecting a locked one shows its requirement and current progress. Choose **Equip skin** to save an unlocked finish on this device. The same finish appears in Frontier and Daily hunts. It has no effect on gameplay.
+
+| Finish | Unlock |
+|---|---|
+| Frontier | Available from the start |
+| Arctic White | Extract from Tundra 10 times |
+| Desert Rust | Extract from Dustfield 10 times |
+| Toxic Green | Destroy 50 toxic barrels |
+| Obsidian | Reach level 20 |
+| Gold | Earn 25 S grades |
+| Infected | Eliminate 5,000 infected |
+
+Older careers retain their levels, kills and island wins. Barrel tracking starts with this version. For S grades the game credits the largest of three existing counts to avoid counting the same run twice. Those counts are perfect runs, islands with an S best and days with an S best. The legendary gold reticle is independent of the Gold finish.
+
+## Side missions, medals and island mastery
 
 Mission Command offers one optional objective on landing. Earn **25 XP** for five headshot kills, opening three chests, extracting without a bite, recovering the artifact or getting three C4 eliminations, depending on that hunt’s assignment. Kills and chests count across revives. Completed objectives pay out when the hunt ends, even on a loss, except that the no-bite objective requires extraction. The bonus is separate from chain multipliers and never changes your grade. Daily retries repeat the same mission.
 
@@ -211,7 +229,7 @@ Common tuning options live in `config.js` under `window.ZOMVOX_CONFIG`. Edit tha
 
 ```js
 window.ZOMVOX_CONFIG = {
-  buildVersion: '2026.12.14.18',
+  buildVersion: '2026.12.14.19',
   initialSeed: 729641,
 
   environment: {
@@ -385,6 +403,9 @@ Mission Command uses an animated voxel portrait, text and the briefing sound. Su
 |-- remnants.js
 |-- weather.js
 |-- field-support.js
+|-- skins.js
+|-- skin-ui.js
+|-- skins.css
 |-- progression.js
 |-- record-art.js
 |-- hunts.js
@@ -392,6 +413,7 @@ Mission Command uses an animated voxel portrait, text and the briefing sound. Su
 |-- hunts.css
 |-- tests/hunts.test.cjs
 |-- tests/progression.test.cjs
+|-- tests/skins.test.cjs
 |-- styles.css
 |-- script.js
 |-- blaster.js
@@ -417,6 +439,7 @@ Mission Command uses an animated voxel portrait, text and the briefing sound. Su
 - `remnants.js` draws the small scenes on each island.
 - `weather.js` renders moving weather particles and adjusts sky color during passing weather.
 - `field-support.js` handles streak rewards, nearby infected and the UAV display.
+- `skins.js` defines palettes and collection milestones. `skin-ui.js` handles preview, rotation and selection in the lobby.
 - `progression.js` defines side missions, artifact stories, medal requirements and island mastery.
 - `record-art.js` holds pixel art for artifacts, medals and island crests.
 - `hunts.js` contains the daily selection, loot rolls, scoring and record rules.

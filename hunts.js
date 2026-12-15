@@ -1,6 +1,7 @@
 // Pure hunt rules, shared by the game and the offline regression tests.
 const ZomVoxHunts = (() => {
   const progress = typeof module !== 'undefined' ? require('./progression.js') : ZomVoxProgression;
+  const skins = (typeof module !== 'undefined' ? require('./skins.js') : createSkinCollection)(rank);
   const DAY = 86400000;
   const dayAt = (ms = Date.now()) => Math.floor(ms / DAY);
   const dateLabel = day => new Date(day * DAY).toISOString().slice(0, 10);
@@ -81,7 +82,7 @@ const ZomVoxHunts = (() => {
 
   function start(biome, goal, day = null) {
     return { biome, goal, day, seconds: 0, shots: 0, hits: 0, damage: 0, bestCombo: 0,
-      crates: 0, relic: false, magnet: 0, uav: 0, c4Kills: 0, bitten: false };
+      crates: 0, barrels: 0, relic: false, magnet: 0, uav: 0, c4Kills: 0, bitten: false };
   }
 
   function gradeOf(score) {
@@ -145,6 +146,13 @@ const ZomVoxHunts = (() => {
     for (const [day, value] of Object.entries(raw?.days || {})) {
       if (/^\d+$/.test(day) && count(value?.wins)) record.days[day] = best(value);
     }
+    // Older saves kept perfect runs and best scores, but no lifetime S count.
+    // Each group can overlap, so credit the largest provable count only.
+    const bestS = group => Object.values(group).filter(item => item.score >= 90).length;
+    record.sGrades = raw?.sGrades == null
+      ? Math.max(record.perfect, bestS(record.islands), bestS(record.days)) : count(raw.sGrades);
+    record.barrels = count(raw?.barrels);
+    record.skin = skins.selected(record, raw?.skin).id;
     return record;
   }
 
@@ -200,6 +208,7 @@ const ZomVoxHunts = (() => {
 
   function saveResult(record, r, carry = null) {
     const prior = progress.medals(record);
+    const owned = skins.collected(record);
     const island = record.islands[r.biome];
     const wasMastered = r.wasMastered ?? progress.mastery(island).mastered;
     const rewards = award(record, r, carry);
@@ -207,8 +216,10 @@ const ZomVoxHunts = (() => {
     function summary() {
       const medals = progress.medals(record).filter((m, i) => m.earned && !prior[i].earned);
       const mastered = !wasMastered && progress.mastery(island).mastered;
-      return { news, rewards, medals, mastered };
+      const finishes = skins.collected(record).filter(skin => !owned.includes(skin));
+      return { news, rewards, medals, mastered, finishes };
     }
+    record.barrels += count(r.barrels);
     island.kills += r.kills;
     record.runs++;
     island.visited = true;
@@ -226,6 +237,7 @@ const ZomVoxHunts = (() => {
       record.flawless++;
     }
     record.wins++;
+    if (r.grade === 'S') record.sGrades++;
     if (r.badges.includes('Perfect run')) record.perfect++;
     if (r.day !== null) {
       const today = record.days[r.day] ||= best();
@@ -250,6 +262,6 @@ const ZomVoxHunts = (() => {
     return summary();
   }
 
-  return { progress, DAY, dayAt, dateLabel, biomes, tiers, huntGoal, daily, loot, lootRadius, placeLoot, roll, start, gradeOf, evaluate, load, streak, saveResult, rank, multiplier, bank, continueChain };
+  return { skins, progress, DAY, dayAt, dateLabel, biomes, tiers, huntGoal, daily, loot, lootRadius, placeLoot, roll, start, gradeOf, evaluate, load, streak, saveResult, rank, multiplier, bank, continueChain };
 })();
 if (typeof module !== 'undefined') module.exports = ZomVoxHunts;

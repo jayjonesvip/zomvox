@@ -52,9 +52,10 @@
 <link rel="preload" as="image" href="assets/island-wide.jpg" media="(orientation: landscape)" />
 <link rel="preload" as="image" href="assets/island-tall.jpg" media="(orientation: portrait)" />
 <link rel="preload" as="image" href="assets/title.svg" />
-<link rel="stylesheet" href="styles.css?v=2026.12.14.18" />
-<link rel="stylesheet" href="hud-theme.css?v=2026.12.14.18" />
-<link rel="stylesheet" href="hunts.css?v=2026.12.14.18" />
+<link rel="stylesheet" href="styles.css?v=2026.12.14.19" />
+<link rel="stylesheet" href="hud-theme.css?v=2026.12.14.19" />
+<link rel="stylesheet" href="hunts.css?v=2026.12.14.19" />
+<link rel="stylesheet" href="skins.css?v=2026.12.14.19" />
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
@@ -80,6 +81,28 @@
 </head>
 <body>
 <canvas id="game"></canvas>
+<dialog id="skinDialog" aria-labelledby="skinTitle">
+  <header>
+    <h2 id="skinTitle">Blaster skins</h2>
+    <button type="button" id="skinClose" aria-label="Close skins" autofocus>×</button>
+  </header>
+  <div class="skinBody">
+    <div id="skinStage" tabindex="0" aria-label="Rotating blaster preview. Drag or use arrow keys to rotate.">
+      <div class="turntable"></div>
+      <span id="rotateHint">Drag to rotate</span>
+      <button type="button" id="spinToggle" aria-label="Pause rotation"></button>
+    </div>
+    <div id="skinDetails">
+      <div aria-live="polite">
+        <h3 id="skinName"></h3>
+        <div id="skinGoal"></div>
+        <progress id="skinProgress" aria-label="Unlock progress" hidden></progress>
+      </div>
+      <button type="button" id="equipSkin"></button>
+    </div>
+    <div id="skinGallery" role="group" aria-label="Skin collection"></div>
+  </div>
+</dialog>
 <header id="fieldHeader" aria-label="Mission status">
   <div class="fieldBrand">
     <div class="fieldObjective">
@@ -161,7 +184,7 @@
 <div id="uavTimer">UAV <b id="uavSeconds">30s</b></div>
 </div>
 <div id="radioComms" class="radioComms" aria-live="polite" hidden>
-  <img class="radioCommsAvatar" src="assets/radio-operator.svg?v=2026.12.14.18" alt="" aria-hidden="true" />
+  <img class="radioCommsAvatar" src="assets/radio-operator.svg?v=2026.12.14.19" alt="" aria-hidden="true" />
   <div class="radioCommsBubble">
     <div class="radioCommsKicker">Mission Command<span class="radioMeter" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span></div>
     <div id="radioCommsText">Follow your objective.</div>
@@ -295,6 +318,9 @@
       </button>
     </div>
   </div>
+  <button type="button" id="skinButton" aria-haspopup="dialog" aria-controls="skinDialog">
+    <span id="skinIcon"></span>Skins
+  </button>
   <button id="installApp" type="button" hidden>Install ZomVox</button>
   <dialog id="records" aria-labelledby="recordTitle">
     <header><div><small>Career</small><h2 id="recordTitle">Survivor Record</h2></div>
@@ -388,7 +414,7 @@
   </div>
   <button id="updateReload" type="button">Reload</button>
 </div>
-<script src="config.js?v=2026.12.14.18"></script>
+<script src="config.js?v=2026.12.14.19"></script>
 <script src="sound.js"></script>
 <script src="audio/audio-config.js"></script>
 <script src="audio/dsp.js"></script>
@@ -399,23 +425,25 @@
 <script src="audio/ambience.js"></script>
 <script src="audio/index.js"></script>
 <script src="analytics.js"></script>
-<script src="blaster.js?v=2026.12.14.18"></script>
-<script src="progression.js?v=2026.12.14.18"></script>
-<script src="record-art.js?v=2026.12.14.18"></script>
-<script src="hunts.js?v=2026.12.14.18"></script>
-<script src="hunt-ui.js?v=2026.12.14.18"></script>
-<script src="weather.js?v=2026.12.14.18"></script>
-<script src="terminal.js?v=2026.12.14.18"></script>
-<script src="trailer.js?v=2026.12.14.18"></script>
-<script src="pickups.js?v=2026.12.14.18"></script>
-<script src="vegetation.js?v=2026.12.14.18"></script>
-<script src="terrain.js?v=2026.12.14.18"></script>
-<script src="landscape.js?v=2026.12.14.18"></script>
-<script src="remnants.js?v=2026.12.14.18"></script>
-<script src="coast.js?v=2026.12.14.18"></script>
-<script src="sky.js?v=2026.12.14.18"></script>
-<script src="infected.js?v=2026.12.14.18"></script>
-<script src="field-support.js?v=2026.12.14.18"></script>
-<script src="script.js?v=2026.12.14.18"></script>
+<script src="skins.js?v=2026.12.14.19"></script>
+<script src="skin-ui.js?v=2026.12.14.19"></script>
+<script src="blaster.js?v=2026.12.14.19"></script>
+<script src="progression.js?v=2026.12.14.19"></script>
+<script src="record-art.js?v=2026.12.14.19"></script>
+<script src="hunts.js?v=2026.12.14.19"></script>
+<script src="hunt-ui.js?v=2026.12.14.19"></script>
+<script src="weather.js?v=2026.12.14.19"></script>
+<script src="terminal.js?v=2026.12.14.19"></script>
+<script src="trailer.js?v=2026.12.14.19"></script>
+<script src="pickups.js?v=2026.12.14.19"></script>
+<script src="vegetation.js?v=2026.12.14.19"></script>
+<script src="terrain.js?v=2026.12.14.19"></script>
+<script src="landscape.js?v=2026.12.14.19"></script>
+<script src="remnants.js?v=2026.12.14.19"></script>
+<script src="coast.js?v=2026.12.14.19"></script>
+<script src="sky.js?v=2026.12.14.19"></script>
+<script src="infected.js?v=2026.12.14.19"></script>
+<script src="field-support.js?v=2026.12.14.19"></script>
+<script src="script.js?v=2026.12.14.19"></script>
 </body>
 </html>

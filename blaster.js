@@ -11,21 +11,26 @@ window.createVoxelBlaster = function createVoxelBlaster(gl, { createProgram, pus
     uniform float uDay;
     uniform float uPulse;
     uniform float uCharge;
+    uniform vec3 uFinish[5];
+    uniform float uStudio;
     varying vec3 vColor;
     varying vec2 vUv;
+    varying float vPanel;
 
     void main() {
       vec3 normal = mat3(uPose) * aNormal;
       float light = 0.62 + 0.24 * normal.y - 0.13 * normal.x + 0.05 * normal.z;
+      light += uStudio * (0.23 + 0.13 * normal.z);
+      vPanel = aType == 3.0 || aType == 1.0 ? 1.0 : 0.0;
       vec3 color = vec3(0.065, 0.09, 0.12);
-      if (aType == 1.0) color = vec3(0.19, 0.24, 0.29);
-      if (aType == 2.0) color = vec3(0.45, 0.54, 0.60);
-      if (aType == 3.0) color = vec3(0.96, 0.97, 0.89);
-      if (aType == 4.0) color = vec3(1.18, 0.43, 0.05);
+      if (aType == 1.0) color = uFinish[0];
+      if (aType == 2.0) color = uFinish[1];
+      if (aType == 3.0) color = uFinish[2];
+      if (aType == 4.0) color = uFinish[3];
       if (aType == 5.0) color = vec3(0.19, 0.28, 0.24);
       color *= light * (0.75 + 0.31 * uDay);
       color += vec3(0.03, 0.068, 0.09) * max(0.0, normal.y);
-      if (aType == 6.0) color = vec3(0.12, 0.98, 0.89) * (0.6 + 0.4 * uCharge + uPulse);
+      if (aType == 6.0) color = uFinish[4] * (0.6 + 0.4 * uCharge + uPulse);
       if (aType >= 10.0) {
         float lit = step(aType - 10.0, uCharge + 0.001);
         color = mix(vec3(0.08, 0.17, 0.19), vec3(0.33, 1.0, 0.87), lit);
@@ -36,12 +41,25 @@ window.createVoxelBlaster = function createVoxelBlaster(gl, { createProgram, pus
     }
   `, `
     precision mediump float;
+    uniform float uStyle;
     varying vec3 vColor;
     varying vec2 vUv;
+    varying float vPanel;
     void main() {
       vec2 edge = min(vUv, 1.0 - vUv);
       float rim = 1.0 - smoothstep(0.0, 0.035, min(edge.x, edge.y));
-      gl_FragColor = vec4(vColor + rim * 0.085, 1.0);
+      vec3 paint = vColor;
+      if (vPanel > 0.5 && uStyle > 0.5) {
+        vec2 cell = floor(vUv * vec2(9., 12.));
+        float noise = fract(dot(cell, vec2(.383,.719)) + cell.x * cell.y * .121);
+        if (uStyle < 1.5) paint *= 1.0 - vec3(.31,.18,.07) * step(.73,noise);
+        else if (uStyle < 2.5) paint *= 1.0 - vec3(.24,.46,.48) * step(.62,noise);
+        else if (uStyle < 3.5) paint *= 1.0 - .63 * step(4.,mod(cell.x+cell.y,6.));
+        else if (uStyle < 4.5) paint += vec3(.11,.045,.21) * step(.76,noise);
+        else if (uStyle < 5.5) paint += vec3(.22,.19,.11) * step(6.,mod(cell.x+cell.y,8.));
+        else paint = mix(paint, vec3(.5,.86,.1), step(.84,noise));
+      }
+      gl_FragColor = vec4(paint + rim * 0.085, 1.0);
     }
   `);
   const attributes = {
@@ -55,6 +73,24 @@ window.createVoxelBlaster = function createVoxelBlaster(gl, { createProgram, pus
   const daylight = gl.getUniformLocation(program, 'uDay');
   const pulse = gl.getUniformLocation(program, 'uPulse');
   const charge = gl.getUniformLocation(program, 'uCharge');
+
+  const studio = gl.getUniformLocation(program, 'uStudio');
+  const style = gl.getUniformLocation(program, 'uStyle');
+  const finish = gl.getUniformLocation(program, 'uFinish[0]');
+  const palettes = ZomVoxHunts.skins.list.map(skin => {
+    // Keep the original shader's linear colors, including its overbright orange.
+    if (skin.id === 'frontier') return new Float32Array([
+      .19,.24,.29, .45,.54,.60, .96,.97,.89, 1.18,.43,.05, .12,.98,.89
+    ]);
+    return new Float32Array(skin.colors.flatMap(hex =>
+      hex.slice(1).match(/../g).map(n => parseInt(n,16) / 255)));
+  });
+  function setFinish(skin) {
+    const index = ZomVoxHunts.skins.list.indexOf(skin);
+    gl.useProgram(program);
+    gl.uniform1f(style, index);
+    gl.uniform3fv(finish, palettes[index]);
+  }
 
   const black = 0, graphite = 1, silver = 2, ceramic = 3, orange = 4, fabric = 5, plasma = 6;
   const shell = [];
@@ -97,6 +133,16 @@ window.createVoxelBlaster = function createVoxelBlaster(gl, { createProgram, pus
     pushBox(shell, side * 6 - 1, 10, 8, 2, 3, 6, black);
     pushBox(shell, side * 6 - .65, 11, 14, 1.3, 1.3, .25, plasma);
   }
+  // The inspection model omits the player's glove, cuff and sleeve.
+  const display = shell.slice();
+  pushBox(display, -6, -24, 0, 12, 17, 14, graphite);
+  pushBox(display, -6.5, -25, -1, 13, 3, 16, orange);
+  pushBox(display, -7, -27, -1, 14, 2, 16, black);
+  for (const side of [-1,1]) {
+    for (let i = 0; i < 3; i++) pushBox(display, side * 6 - .3, -20 + i * 4, 2, .6, 2, 10, black);
+  }
+  let displayMesh;
+
   // Glove, cuff and sleeve below the shell.
   pushBox(shell, -8, -22, -5, 17, 14, 21, black);
   pushBox(shell, -10, -19, -3, 5, 10, 17, graphite);
@@ -172,6 +218,7 @@ window.createVoxelBlaster = function createVoxelBlaster(gl, { createProgram, pus
     gl.clear(gl.DEPTH_BUFFER_BIT);
     gl.useProgram(program);
     gl.uniformMatrix4fv(projection, false, proj);
+    gl.uniform1f(studio, 0);
     gl.uniform1f(daylight, day);
     gl.uniform1f(pulse, flash * .8 + kick * .75);
     gl.uniform1f(charge, (player.mag + player.reloadTotal * ease(.33, .75, p)) / player.magSize);
@@ -179,5 +226,30 @@ window.createVoxelBlaster = function createVoxelBlaster(gl, { createProgram, pus
     draw(energyMesh, mat4Mul(model, crystal));
   }
 
-  return { render, tip };
+  function preview(yaw, pitch) {
+    displayMesh ??= makeMesh(display);
+    const aspect = gl.drawingBufferWidth / gl.drawingBufferHeight;
+    // Fit the entire turn, not just the initial side view. Keep the focal
+    // length stable as the model spins and give steep user tilts extra room.
+    const height = 22 * Math.cos(pitch) + 42 * Math.abs(Math.sin(pitch));
+    const distance = Math.max(204, height * 6.45, 279 / aspect);
+    const proj = mat4Perspective(.354, aspect, 1, 500);
+    const camera = transform(0, 2, -distance, pitch, 0, -.04);
+    const turn = mat4Mul(transform(0, 0, 0, 0, yaw, 0), transform(0, 6, 17, 0, 0, 0));
+    const model = mat4Mul(camera, turn);
+    gl.clearColor(.033, .088, .096, 1);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.disable(gl.CULL_FACE);
+    gl.disable(gl.BLEND);
+    gl.useProgram(program);
+    gl.uniformMatrix4fv(projection, false, proj);
+    gl.uniform1f(studio, 1);
+    gl.uniform1f(daylight, 1);
+    gl.uniform1f(pulse, .1);
+    gl.uniform1f(charge, 1);
+    draw(displayMesh, model);
+    draw(energyMesh, mat4Mul(model, transform(0, 7, -13, 0, 0, 0)));
+  }
+
+  return { render, tip, preview, setFinish };
 };
