@@ -4,7 +4,8 @@
   const canvas = document.getElementById('game');
   const gl = canvas.getContext('webgl', { antialias: true, alpha: false, powerPreference: 'high-performance' });
   if (!gl) {
-    document.body.innerHTML = '<div style="padding:30px;font-family:Orbitron,sans-serif">WebGL is not available in this browser.</div>';
+    document.getElementById('gameHelp').hidden = false;
+    window.ZomVoxAnalytics?.track('webgl_unavailable');
     return;
   }
 
@@ -319,7 +320,7 @@
     'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight',
     'Space', 'ShiftLeft', 'ShiftRight'
   ]);
-  const BUILD_VERSION = configString(CONFIG, 'buildVersion', '2026.12.14.23');
+  const BUILD_VERSION = configString(CONFIG, 'buildVersion', '2026.12.15.1');
   let lastFrame = performance.now();
   const cycleStartedAt = performance.now();
   let fpsAvg = 60;
@@ -332,7 +333,6 @@
   let ambientEnabled = true;
   let footstepTimer = 0;
   let activeAmbientCue = '';
-  let lastQuickHuntBiome = '';
   let deferredInstallPrompt = null;
   let pwaUpdatePrompted = false;
   const INSTALLED_ONCE_KEY = 'zomvoxInstalledOnce';
@@ -672,19 +672,23 @@
 
   function analyticsContext(extra = {}) {
     return {
+      hunt_number: analyticsState.huntStarts,
+      hunt_mode: dailyDay === null ? 'frontier' : 'daily',
+      hunt_phase: mission.phase === PHASE_EXFIL ? 'extraction' : 'hunt',
       island: currentLocationLabel(),
       biome: currentBiome(),
       infected_goal: currentInfectedGoal(),
       kills: player.kills,
       life_kills: player.lifeKills,
       deaths: player.deaths,
-      seconds_survived: runSeconds(),
+      seconds_survived: Math.ceil(attempt?.seconds ?? report?.result.seconds ?? 0),
       ...extra
     };
   }
 
   function trackGameEvent(name, extra = {}) {
-    window.ZomVoxAnalytics?.track(name, analyticsContext(extra));
+    const inHunt = attempt || report || name === 'hunt_started';
+    window.ZomVoxAnalytics?.track(name, inHunt ? analyticsContext(extra) : extra);
   }
 
   function resetAnalyticsHuntState() {
@@ -694,13 +698,15 @@
     analyticsState.bitten = false;
   }
 
-  function trackHuntStarted(next) {
+  function trackHuntStarted(next, entry) {
     resetAnalyticsHuntState();
     trackGameEvent('hunt_started', {
       island: currentBiomeLabel(next.biome) + ' Island',
       biome: next.biome,
       infected_goal: next.goal,
-      hunt_number: analyticsState.huntStarts,
+      entry,
+      hunt_phase: 'drop',
+      rotation_slot: dailyDay === null ? career.frontierCycle.length : undefined,
       kills: 0,
       life_kills: 0,
       deaths: 0,
@@ -1253,10 +1259,8 @@
   }
 
   function pickRandomHunt() {
-    const choices = QUICK_BIOMES.filter(biome => biome !== lastQuickHuntBiome);
-    const pool = choices.length ? choices : QUICK_BIOMES;
-    const biome = pool[Math.floor(Math.random() * pool.length)] || 'forest';
-    lastQuickHuntBiome = biome;
+    const biome = H.drawFrontier(career, Math.random());
+    saveCareer();
     return {
       biome,
       goal: H.huntGoal(Math.random()),
@@ -1354,7 +1358,7 @@
   let report = null;
   let chain = null;
   // On reload, bank the last completed report unless the player already chose to continue.
-  if (H.bank(career)) {
+  if (bankBonus()) {
     saveCareer();
     huntUI.menu();
   }
@@ -1385,6 +1389,7 @@
     const gift = await H.skins.redeemGift(career, hash);
     if (!gift) return;
     const saved = !gift.fresh || saveCareer();
+    if (gift.fresh) trackUnlock('skin', gift.skin.id);
     if (saved && location.hash === hash) {
       try { history.replaceState(history.state, '', location.href.split('#')[0]); }
       catch (_) { /* Some embedded browsers restrict changing history. */ }
@@ -1414,12 +1419,41 @@
     popMessage(goal.name + ' · +' + P.missionXP + ' XP', 'pickup perk small');
   }
 
-  function finishAttempt(won) {
+  function trackUnlock(kind, id) {
+    trackGameEvent('unlock_achievement', { achievement_id: kind + '_' + id });
+  }
+
+  function bankBonus() {
+    const oldLevel = H.rank(career.xp).level;
+    const amount = H.bank(career);
+    const level = H.rank(career.xp).level;
+    if (level > oldLevel) trackPromotion();
+    if (oldLevel < 20 && level >= 20) trackUnlock('skin', 'obsidian');
+    return amount;
+  }
+
+  function trackPromotion() {
+    trackGameEvent('level_up', { level: H.rank(career.xp).level });
+  }
+
+  function finishAttempt(won, reason) {
     if (!attempt) return;
     const result = H.evaluate({ ...attempt, kills: player.kills, headshots: player.headshots,
       revives: player.deaths, wounded: player.woundRecoveryTimer > 0 }, won);
     attempt = null;
-    report = { result, ...H.saveResult(career, result, chain) };
+    report = { result, ...H.saveResult(career, result, chain), hint: null };
+    const { rewards, medals, finishes, mastered } = report;
+    if (result.landed) {
+      window.ZomVoxAnalytics?.levelEnd(currentLocationLabel(), won, analyticsContext({
+        reason, grade: result.grade, score: result.score, best_streak: result.bestCombo,
+        uplink_seconds: Math.floor(mission.uplinkSeconds), side_mission: result.side,
+        side_complete: !!P.objective(result)?.done, chain_length: rewards.length
+      }));
+    }
+    if (rewards.promoted) trackPromotion();
+    for (const medal of medals) trackUnlock('medal', medal.icon);
+    for (const skin of finishes) trackUnlock('skin', skin.id);
+    if (mastered) trackUnlock('crest', result.biome);
     skinUI.refresh();
     chain = null;
     saveCareer();
@@ -1702,7 +1736,19 @@
     const won = report.result.won;
     showRadioDecisionPrompt(won ? 'Extracted' : 'Signal lost', '', '', 0);
     hideRadioComms();
+    report.hint = H.almostUnlocked(career, report.result.biome);
     huntUI.result(report);
+    trackReport('hunt_report');
+  }
+
+  function trackReport(event, choice) {
+    const { hint, result, rewards } = report;
+    trackGameEvent(event, {
+      choice, grade: result.grade, chain_length: rewards.length,
+      hint_kind: hint?.kind || 'none',
+      hint_id: hint ? hint.kind + '_' + hint.id : undefined,
+      unlocked: !!(report.medals.length || report.mastered || report.finishes.length)
+    });
   }
 
   function beginHuntCompleteDecision() {
@@ -1732,7 +1778,7 @@
       saveCareer();
     }
     const next = chooseNextHunt();
-    trackHuntStarted(next);
+    trackHuntStarted(next, dailyDay !== null ? 'retry' : chain ? 'continue' : 'new_hunt');
     hideHuntDecisionOverlay();
     hideRadioComms();
     mission.huntDecisionActive = false;
@@ -1752,6 +1798,8 @@
   }
 
   function declineHuntDecision() {
+    if (!mission.huntDecisionShown) return;
+    trackReport('hunt_decision', report.rewards.length ? 'bank' : 'return');
     sound('confirm');
     hideHuntDecisionOverlay();
     hideRadioComms();
@@ -1760,7 +1808,7 @@
     mission.huntDecisionShown = false;
     document.body.classList.remove('hunt-complete-fade');
     const oldLevel = H.rank(career.xp).level;
-    const banked = H.bank(career);
+    const banked = bankBonus();
     if (banked) {
       saveCareer();
       skinUI.refresh();
@@ -1774,6 +1822,8 @@
   }
 
   function acceptHuntDecision() {
+    if (!mission.huntDecisionShown) return;
+    trackReport('hunt_decision', dailyDay !== null ? 'retry' : report.rewards.length ? 'continue' : 'new_hunt');
     sound('confirm');
     beginExtractionRedeploy();
     if (!touchMode) requestPointerLockSafe();
@@ -3822,12 +3872,11 @@
     sound('land', 1, 1, { surface: playerAudioSurface(), gait: 'land' });
     popMessage(chain ? 'CHAIN ' + (chain.length + 1) + ' · ' + H.multiplier(chain.length + 1) + '× XP' : 'TOUCHDOWN', 'pickup small');
     showRadioComms('dropIn', 5.5);
-    window.ZomVoxAnalytics?.levelStart(currentLocationLabel(), analyticsContext({
-      hunt_number: analyticsState.huntStarts
-    }));
-    trackGameEvent('player_dropped', {
-      hunt_number: analyticsState.huntStarts
-    });
+    if (attempt && !attempt.landed) {
+      attempt.landed = true;
+      window.ZomVoxAnalytics?.levelStart(currentLocationLabel(), analyticsContext({ side_mission: attempt.side }));
+      trackGameEvent('player_dropped');
+    }
   }
 
   function updateMovement(dt) {
@@ -4377,7 +4426,8 @@
     }
     trackGameEvent('player_downed', {
       life_kills: run.kills,
-      seconds_survived: run.seconds,
+      life_seconds: run.seconds,
+      uplink_seconds: Math.floor(mission.uplinkSeconds),
       best_streak: run.bestCombo
     });
     deathFill.style.width = '0%';
@@ -4520,7 +4570,8 @@
     deathFill.style.width = '0%';
     menu.style.display = 'flex';
     updateStartButtonLabel();
-    trackGameEvent('session_quit', { reason: message });
+    window.ZomVoxAnalytics?.track('return_to_base');
+    report = null;
     mission.quickBiome = 'forest';
     mission.quickGoal = 0;
     updateAmbientSound(true);
@@ -4530,10 +4581,7 @@
   function giveUpMission() {
     if (!deathState.active || !deathState.decisionActive) return;
     sound('confirm');
-    finishAttempt(false);
-    window.ZomVoxAnalytics?.levelEnd(currentLocationLabel(), false, analyticsContext({
-      reason: 'death_give_up'
-    }));
+    finishAttempt(false, 'death_give_up');
     deathState.active = deathState.decisionActive = false;
     document.body.classList.remove('dead', 'death-cinematic');
     hideHuntDecisionOverlay();
@@ -4738,6 +4786,7 @@
       });
     }
     trackGameEvent('zombie_killed', {
+      infected_type: enemy.variant?.kind,
       headshot: !!options.headshot,
       source: options.source || 'unknown',
       distance: Math.round(dist),
@@ -5330,6 +5379,10 @@
     }
     if (!inside) return;
     if (mission.uplinkSeconds === 0) {
+      if (attempt && !attempt.uplinkStarted) {
+        attempt.uplinkStarted = true;
+        trackGameEvent('extraction_started');
+      }
       sound('wave');
       const freeSlots = ENEMY_CAP + hordeLevel * HORDE_CAP_BONUS - enemies.length;
       for (let i = 0; i < Math.min(2, freeSlots); i++) spawnEnemy(true);
@@ -5376,7 +5429,7 @@
     if (mission.completed) return;
     mission.completed = true;
     vibrate([35, 50, 65]);
-    finishAttempt(true);
+    finishAttempt(true, 'extracted');
     nextSpawnTimer = 999;
     clearRemainingMissionEnemies();
     const run = {
@@ -5385,13 +5438,8 @@
       bestCombo: player.lifeBestCombo
     };
     recordQuickHuntRun(run);
-    window.ZomVoxAnalytics?.levelEnd(currentLocationLabel(), true, analyticsContext({
-      seconds_survived: run.seconds,
-      best_streak: run.bestCombo
-    }));
     trackGameEvent('hunt_completed', {
-      seconds_survived: run.seconds,
-      best_streak: run.bestCombo,
+      best_streak: report.result.bestCombo,
       active_perks: activePerkNames().length
     });
     sound('objectiveClear');
@@ -5403,6 +5451,7 @@
     if (mission.phase !== PHASE_ZOMBIE_THREAT) return;
     if (player.kills < currentInfectedGoal()) return;
     mission.phase = PHASE_EXFIL;
+    trackGameEvent('extraction_available');
     mission.wasInside = false;
     if (!inLandingZone()) {
       vibrate([30, 55, 30]);
@@ -6086,7 +6135,7 @@ function currentWaterIsDangerous() {
     }
     sound('confirm');
     const next = chooseNextHunt();
-    trackHuntStarted(next);
+    trackHuntStarted(next, 'menu');
     document.body.classList.add('quick-mode');
     generateWorld(next.seed);
     enterGameFromMenu();
@@ -6275,8 +6324,9 @@ function currentWaterIsDangerous() {
     }
     if (e.code === 'KeyR' && !e.repeat) startReload();
     if (e.code === 'KeyC' && !e.repeat) placeC4();
-    if (e.code === 'KeyN' && !e.repeat) {
-      finishAttempt(false);
+    if (e.code === 'KeyN' && !e.repeat && attempt && !worldRebuildState.active) {
+      finishAttempt(false, 'reroll');
+      trackHuntStarted({ biome: mission.quickBiome, goal: mission.quickGoal }, 'reroll');
       if (dailyDay !== null) resetActivePerks();
       beginWorldRebuild(dailyDay === null ? quickSeedForBiome(mission.quickBiome) : currentSeed);
     }
@@ -6290,7 +6340,7 @@ function currentWaterIsDangerous() {
   window.addEventListener('blur', () => clearMovementInput());
   window.addEventListener('pagehide', event => {
     clearMovementInput();
-    if (!event.persisted && attempt && !mission.insertionActive) finishAttempt(false);
+    if (!event.persisted && attempt && !mission.insertionActive) finishAttempt(false, 'page_exit');
   });
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) clearMovementInput();
@@ -6383,7 +6433,7 @@ function currentWaterIsDangerous() {
   registerPwaHooks();
   gl.enable(gl.DEPTH_TEST);
   generateWorld(currentSeed);
-  trackGameEvent('game_loaded');
+  window.ZomVoxAnalytics?.track('game_loaded');
   runSplash();
   requestAnimationFrame(loop);
 })();

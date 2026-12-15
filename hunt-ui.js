@@ -221,9 +221,21 @@ function createHuntUI({ record, label, clock, url, legacy, sound, save }) {
     renderMastery();
     openSection('statsPage');
     dialog.showModal();
+    window.ZomVoxAnalytics?.track('record_opened');
   }
 
-  function result({ result: r, news, rewards, medals, mastered, finishes }) {
+  function renderHint(hint) {
+    $('almostUnlock').hidden = !hint;
+    if (!hint) return;
+    const { kind, id, item, task, value, target } = hint;
+    $('almostIcon').innerHTML = kind === 'skin' ? H.skins.icon(item)
+      : kind === 'medal' ? art.medal(id) : art.crest(id);
+    $('almostName').textContent = (kind === 'crest' ? label(id) : item.name) + ' ' + kind;
+    $('almostTask').textContent = task;
+    $('almostCount').textContent = value + '/' + target;
+  }
+
+  function result({ result: r, news, rewards, medals, mastered, finishes, hint }) {
     const isDaily = r.day !== null;
     const name = label(r.biome) + ' Island';
     const streak = isDaily ? H.streak(record, r.day) : 0;
@@ -258,6 +270,7 @@ function createHuntUI({ record, label, clock, url, legacy, sound, save }) {
     for (const medal of medals) unlock(art.medal(medal.icon), medal.name + ' medal');
     if (mastered) unlock(art.crest(r.biome), label(r.biome) + ' crest unlocked');
     for (const finish of finishes) unlock(H.skins.icon(finish), finish.name + ' skin unlocked');
+    renderHint(hint);
     const goal = P.objective(r);
     $('sideResult').hidden = !goal;
     if (goal) {
@@ -309,12 +322,14 @@ function createHuntUI({ record, label, clock, url, legacy, sound, save }) {
   };
   $('shareResult').onclick = async () => {
     const text = shareText;
+    const shared = method => window.ZomVoxAnalytics?.track('share', { method, content_type: 'hunt_result' });
     if (navigator.share) {
-      try { await navigator.share({text}); return; }
+      try { await navigator.share({text}); shared('native'); return; }
       catch (e) { if (e.name === 'AbortError') return; }
     }
     try {
       await navigator.clipboard.writeText(text);
+      shared('clipboard');
       $('shareResult').textContent = 'Copied';
     } catch {
       const box = $('copyResult');
