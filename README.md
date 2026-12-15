@@ -62,6 +62,7 @@ ZomVox is listed on [IGDB](https://www.igdb.com/) and [DEAD.ARMY](https://dead.a
 - Compact ammo HUD on desktop and mobile, plus a six-round blaster magazine with magazine-swap reloads, reserve ammo, recoil, and fire-rate cooldown.
 - Camo ammo pickups that add six rounds at a time, plus low-ammo mercy caches when reserve ammo hits zero.
 - Flat silver C4 proximity charges with blinking red dots, yellow hazard strips, one starting charge, and rare zombie drops.
+- Perks take effect immediately. Each gets a five-second card with its effect and an eight-second highlight in the perk list. Waiting perks and legendary rewards go first, and repeated supply pickups waiting in line share one total. Each card sounds once when shown, subject to the sound setting.
 - Streak rewards every five kills per life. Ammo drops at 5, 20 and every five after 30. Blue session perk crates drop at 10 and 25, converting to C4 if all perks are already equipped. Rare chest perks are unchanged.
 - At 15 and 30 kills in one life the UAV runs automatically for 30 seconds, including during extraction. The arrow always points up. Red squares show infected within 16 blocks, including behind you. The ring turns amber with five seconds left. Epic chests still double the pickup radius for 30 seconds. No extra touch controls are needed.
 - Zombie spawning, ground-emerge entrances, pursuit steering around water/trees, attack cooldowns, retreat steps after attacks, deaths, combat popups, and pickup drops.
@@ -236,7 +237,7 @@ Common tuning options live in `config.js` under `window.ZOMVOX_CONFIG`. Edit tha
 
 ```js
 window.ZOMVOX_CONFIG = {
-  buildVersion: '2026.12.15.4',
+  buildVersion: '2026.12.15.5',
   initialSeed: 729641,
 
   environment: {

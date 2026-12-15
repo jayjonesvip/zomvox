@@ -96,5 +96,25 @@ const ZomVoxArt = (() => {
   const artifact = (name, i, found) => pixels(sprites[name][i], !found);
   const crest = name => pixels(emblems[name]);
   const medal = i => pixels(insignia[i], false, 'currentColor');
-  return { artifact, crest, medal };
+  // Small reward emblems use the same pixel grid as the journal.
+  const rewards = {
+    quickReload: '  aaaaa/ aawwwaa / aa   aa /a     aaa/       a/ a/aaa     a/ aa   aa / aawwwaa /  aaaaa',
+    doubleMag: '  aaaaaa/ awwwwwa/ aaaaaca/ ccccccc/       /  aaaaaa/ awwwwwa/ aaaaaca/ ccccccc',
+    premiumGrip: '    waw/   waaww/  waaacaw/ waacccca/wacccccca/ accccca/  accca/   aca/    a',
+    hairTrigger: '     waa/    waa/   waa/  waaaaa/  aaaaac/     ac/    ac/   ac/  c',
+    fleetFeet: '      aaa/  ww  aaa/     waac/ www waac/     waaaa/  ww waaaaa/    aaaaaac/    ccccccc',
+    rapidRecovery: '   aaa/   awa/   awa/aaaawaaaa/awwwwwwwa/aaawwwaaa/   awa/   awa/   aaa',
+    ammoBelt: ' a  a  a/awaawaawa/awaawaawa/acaacaaca/acaacaaca/acaacaaca/ c  c  c /aaaaaaaaa/ccccccccc',
+    blastPack: 'a   a   a/ a     a/   aaa/  awwwa/aaawwawaa/  awwwa/   aaa/ a     a/a   a   a',
+    ammo: ' g  g  g/ gw gw gw/gwggwggwg/ggggggggg/gfggfggfg/fffffffff/ggggggggg',
+    c4: '    yy/   yyyy/  yywwyy/ yywoowyy/yywoooowyy/ yywoowyy/  yywwyy/   yyyy/    yy',
+    health: ' rr   rr/rrrr rrrr/rwwrrrrrr/rwrrrrrrr/ rrrrrrr/  rrrrr/   rrr/    r',
+    crate: ' yyyyyyy/yoooooooy/yyyyyyyyy/bbbwwwbbb/oooyyyooo/ooobbbboo/booooooob/bbbbbbbbb',
+    legendary: '   yy/   ww/  ywwy/yywwwwyy/ yywwyy/  ywwy/   yy/   oo',
+    streak: '    y/   yyy/  yyoyy/ yyoooyy/yyyo oyyy/    y/   yyy/  yyoyy/ yyoooyy/yyyo oyyy',
+    mission: '      gg/     gwg/    gwg/g  gwg/gwgwg/ gwg/  g',
+    notice: '  aa/  aa/  aa/  aa/  aa/    /  aa'
+  };
+  const reward = key => pixels(rewards[key] || rewards.notice);
+  return { artifact, crest, medal, reward };
 })();
