@@ -9,8 +9,7 @@ const FieldSupport = (() => {
   function reward(kills) {
     if (kills <= 0 || kills % interval !== 0) return null;
     if (kills === 10 || kills === 25) return 'perk';
-    if (kills === 15 || kills === 40) return 'uav';
-    if (kills === 30) return 'magnet';
+    if (kills === 15 || kills === 30) return 'uav';
     return 'supplies';
   }
 

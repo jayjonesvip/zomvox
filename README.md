@@ -55,15 +55,15 @@ ZomVox is listed on [IGDB](https://www.igdb.com/) and [DEAD.ARMY](https://dead.a
 - Fixed-size chunk generation so the game area stays bounded and performance remains predictable.
 - Player movement is clamped inside the generated world.
 - Targeted mesh rebuilding for world updates, pickups, C4, and enemy effects.
-- One-button Frontier Hunt loop with random biome selection and a random infected target from 20 to 40 kills.
+- One-button Frontier Hunt loop with random biome selection and a random infected target from 20 to 30 kills.
 - Extraction finale at the insertion point. Follow the cyan beacon and hold the uplink for eight seconds under pressure. Leaving range pauses the uplink, and returning resumes it.
 - The HUD tracks infected remaining and seconds until bite recovery. An amber chevron near the reticle points to the closest flanking infected within ten blocks and turns red inside four blocks.
 - A 3D voxel blaster shows remaining charge on its back. The floating core animation and ammo panel progress bar follow the reload timer, including Quick Reload.
 - Compact ammo HUD on desktop and mobile, plus a six-round blaster magazine with magazine-swap reloads, reserve ammo, recoil, and fire-rate cooldown.
 - Camo ammo pickups that add six rounds at a time, plus low-ammo mercy caches when reserve ammo hits zero.
 - Flat silver C4 proximity charges with blinking red dots, yellow hazard strips, one starting charge, and rare zombie drops.
-- Streak rewards every five kills per life. Ammo drops at 5, 20, 35 and every five after 40. Blue session perk crates drop at 10 and 25, converting to C4 if all perks are already equipped. Rare chest perks are unchanged.
-- At 15 and 40 the UAV runs automatically for 30 seconds. The arrow always points up. Red squares show infected within 16 blocks, including behind you. The ring turns amber with five seconds left. At 30 the pickup radius doubles for 30 seconds. No extra touch controls are needed.
+- Streak rewards every five kills per life. Ammo drops at 5, 20 and every five after 30. Blue session perk crates drop at 10 and 25, converting to C4 if all perks are already equipped. Rare chest perks are unchanged.
+- At 15 and 30 kills in one life the UAV runs automatically for 30 seconds, including during extraction. The arrow always points up. Red squares show infected within 16 blocks, including behind you. The ring turns amber with five seconds left. Epic chests still double the pickup radius for 30 seconds. No extra touch controls are needed.
 - Zombie spawning, ground-emerge entrances, pursuit steering around water/trees, attack cooldowns, retreat steps after attacks, deaths, combat popups, and pickup drops.
 - Infected share a route map and spread out as they approach. Runners flank, brutes have a longer windup, and grey stalkers move faster behind the player.
 - Glowing eyes and raised arms signal attacks. Step out of reach to dodge a bite. Spitters launch visible bile that stops on solid terrain.
@@ -82,7 +82,7 @@ ZomVox is listed on [IGDB](https://www.igdb.com/) and [DEAD.ARMY](https://dead.a
 
 ## Daily Island and Survivor Record
 
-**Start Hunt** keeps the random Frontier Hunt and its session perks. **Daily Island** uses the UTC date to choose a shared terrain seed, biome, infected goal and crate layout. Enemy encounters stay dynamic. Every daily attempt starts with a clean perk set. Returning to base restores the regular hunt perks.
+**Start Hunt** keeps the random Frontier Hunt and its session perks. **Daily Island** uses the UTC date to choose a shared terrain seed, biome, target of 20 to 30 infected and crate layout. Enemy encounters stay dynamic. Every daily attempt starts with a clean perk set. Returning to base restores the regular hunt perks.
 
 The island refreshes at midnight UTC. A hunt already in progress counts toward the day it started. Retry as often as you like. Your highest successful score wins, with faster time breaking ties. Win on consecutive dates to build a streak. **Share result** opens the native share sheet or copies the result when supported.
 
@@ -135,7 +135,7 @@ flowchart TD
     B --> Q[Daily Island]
     Q --> E
     B --> C[Frontier Hunt]
-    C --> D[Random island and 20 to 40 target]
+    C --> D[Random island and 20 to 30 target]
     D --> E[Insertion drop]
     E --> F[Gun unlocked immediately]
     F --> G[Clear infected countdown]
@@ -199,7 +199,7 @@ Common tuning options live in `config.js` under `window.ZOMVOX_CONFIG`. Edit tha
 
 ```js
 window.ZOMVOX_CONFIG = {
-  buildVersion: '2026.12.14.16',
+  buildVersion: '2026.12.14.17',
   initialSeed: 729641,
 
   environment: {
