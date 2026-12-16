@@ -329,7 +329,7 @@
     'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight',
     'Space', 'ShiftLeft', 'ShiftRight'
   ]);
-  const BUILD_VERSION = configString(CONFIG, 'buildVersion', '2026.12.15.8');
+  const BUILD_VERSION = configString(CONFIG, 'buildVersion', '2026.12.15.9');
   let lastFrame = performance.now();
   const cycleStartedAt = performance.now();
   let fpsAvg = 60;
@@ -501,7 +501,7 @@
   let toastTimer = null;
   let radioCommsTimer, delayedRadioTimer;
   let radioPriority = 0, quietUntil = 0, nextWarning = 0;
-  const radioLines = new Map();
+  const nextRadioLine = CommandRadio.createRotation();
   let transmission = null;
   let mouthGap = 0;
   const jaw = $('operatorJaw'), mouth = $('operatorMouth');
@@ -613,14 +613,12 @@
     const replacing = priority === radioPriority &&
       (extractionCall || (dropCall && radioComms.dataset.drop));
     if (!replacing && (priority <= radioPriority || (priority === 1 && performance.now() < quietUntil))) return false;
-    const index = radioLines.get(key) || 0;
-    const line = Array.isArray(lines) ? lines[index % lines.length] : lines;
+    const line = nextRadioLine(key, lines);
     if (!line) {
       if (replacing) hideRadioComms();
       return false;
     }
     const message = formatCommsMessage(line);
-    radioLines.set(key, index + 1);
     radioPriority = priority;
     quietUntil = performance.now() + (duration + 4) * 1000;
     radioComms.classList.toggle('urgent', ['lowHealth', 'bitten', 'brute', 'surrounded'].includes(key));

@@ -8,7 +8,8 @@ const CommandRadio = (() => {
     confirmed:'01', welcome:'10', bitten:'10', contact:'10', until:'01',
     vitals:'10', steady:'10', going:'10', signal:'10', almost:'10', critical:'100',
     ammo:'10', nearby:'01', detonation:'1010', uav:'101', online:'01', scanning:'10',
-    radar:'10', behind:'01', moving:'10', closing:'10', surrounded:'010'
+    radar:'10', behind:'01', moving:'10', closing:'10', surrounded:'010',
+    "radar's":'10', yourself:'01', again:'01', around:'01', attention:'010'
   };
   const light = new Set('a an the to this for on at and do you your me that are can i my from with of in'.split(' '));
   const small = ['1','1','1','1','1','1','1','10','1','1','1','01','1','01','01','01','01','101','01','01'];
@@ -38,6 +39,34 @@ const CommandRadio = (() => {
   const strong = [0,4,5,7,9,12,15,17,19,20];
   const weak = [1,2,6,8,11,13,14,18];
   const endings = [3,10,16,21];
+
+  // Draw without replacement per cue. Keep the last choice out of the
+  // first draw of the next cycle, including after a page reload.
+  function createRotation() {
+    const storageKey = 'zomvoxRadioV1';
+    let history = {};
+    try {
+      const saved = JSON.parse(window.localStorage.getItem(storageKey));
+      if (saved && typeof saved === 'object' && !Array.isArray(saved)) history = saved;
+    } catch { /* Continue in memory if storage is unavailable. */ }
+
+    return (key, lines) => {
+      if (!Array.isArray(lines)) return lines;
+      if (lines.length < 2) return lines[0];
+      const used = Array.isArray(history[key]) ? history[key] : [];
+      const all = lines.map((_,i) => i);
+      let choices = all.filter(i => !used.includes(i));
+      if (!choices.length) {
+        choices = all.filter(i => i !== used[used.length-1]);
+        used.length = 0;
+      }
+      const index = choices[Math.floor(Math.random()*choices.length)];
+      used.push(index);
+      history[key] = used;
+      try { window.localStorage.setItem(storageKey, JSON.stringify(history)); } catch {}
+      return lines[index];
+    };
+  }
 
   function plan(text, seconds) {
     const words = text.toLowerCase().replaceAll('’',"'").match(/[a-z']+|\d+s?|[.!?,:;]+/g) || [];
@@ -126,6 +155,6 @@ const CommandRadio = (() => {
     }
     return 0;
   }
-  return { plan, render, opening };
+  return { createRotation, plan, render, opening };
 })();
 if (typeof module !== 'undefined') module.exports = CommandRadio;

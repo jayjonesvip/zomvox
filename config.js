@@ -17,7 +17,7 @@ window.ZOMVOX_CONFIG = {
     Bump this when you make visible changes so you can tell the browser
     loaded the newest version.
   */
-  buildVersion: '2026.12.15.8',
+  buildVersion: '2026.12.15.9',
 
   /*
     Seed used for deterministic world generation.
@@ -378,32 +378,138 @@ window.ZOMVOX_CONFIG = {
       dropIn and dropReturn play during descent. Both support
       {islandName}, {biome}, {zombieTotal} and {extractionSeconds}.
       huntComplete supports {islandName} and {biome}.
-      Arrays rotate between lines. Use '' to disable a transmission.
+      Arrays shuffle once per cycle and avoid back-to-back repeats. Use '' to disable a transmission.
     */
-    dropIn: '{biome} below. Clear {zombieTotal} infected.',
-    dropReturn: 'Return to this drop zone. Hold for {extractionSeconds}s.',
-    extraction: 'Get to extraction! Follow the cyan beacon at your drop zone.',
-    extractionHold: 'You’re in! Stay inside the green ring.',
-    extractionExit: 'Timer paused! Get back inside the cyan ring.',
-    extractionRevive: 'Timer reset! Return to the cyan beacon and hold for {extractionSeconds}s.',
-    extractionFinal: 'Three seconds left! Stay in the ring!',
-    huntComplete: ['Extraction confirmed. Good work.', 'Got you. Welcome back.'],
-    bitten: ['You’re bitten. Break contact until you heal.', 'You took a bite. Keep your distance.'],
-    recovered: ['You’re clear. Back to full strength.', 'Vitals steady. You’re good to go.'],
-    death: 'Can you hear me? Do you want to keep going?',
-    postRevival: ['There you are. I’ve got your signal.', 'Back on my screen. Stay with me.'],
-    fewMore: ['Almost clear. Stay sharp.', 'Just a few more.'],
-    lastOne: ['One more for the beacon.', 'One to go. Then get out.'],
-    lowHealth: 'Vitals critical. Get clear.',
-    longRange: ['Nice shot.', 'Saw that one from here.'],
-    ammoCache: 'Ammo cache marked nearby.',
-    c4Combo: 'Good detonation.',
-    uav: ['UAV online.\nScanning for infected.', 'Eyes up.\nYou’ve got radar for 30s.'],
-    uavRear: 'UAV online.\nOne behind you.',
-    uavPair: 'UAV online.\nTwo behind you.',
-    uavGroup: 'UAV online.\nGroup behind you.',
-    brute: ['Brute close by. Keep moving.', 'Watch that brute.'],
-    surrounded: ['They’re closing in. Find a gap.', 'You’re surrounded. Move!']
+    dropIn: [
+      '{biome} below. Clear {zombieTotal} infected.',
+      'Dropping on {biome}. Get {zombieTotal} kills.',
+      'Welcome to {biome}. Clear {zombieTotal} infected.',
+      '{biome} in sight. Take out {zombieTotal} infected.'
+    ],
+    dropReturn: [
+      'Return to this drop zone. Hold for {extractionSeconds}s.',
+      'Come back here for pickup. Hold for {extractionSeconds}s.',
+      'Back to this spot for extraction. Hold {extractionSeconds}s.',
+      'For pickup, come back and hold here for {extractionSeconds}s.'
+    ],
+    extraction: [
+      'Get to extraction! Follow the cyan beacon at your drop zone.',
+      'Time to go! Head back to the cyan beacon at your drop zone.',
+      'I’ve lit the cyan beacon. Get back to your drop zone!'
+    ],
+    extractionHold: [
+      'You’re in! Stay inside the green ring.',
+      'I’ve got you. Stay in the green ring.',
+      'Clock’s running. Stay in the green ring.'
+    ],
+    extractionExit: [
+      'Timer paused! Get back inside the cyan ring.',
+      'Clock stopped! Get back in the cyan ring.',
+      'Timer paused. Back into the cyan ring!'
+    ],
+    extractionRevive: [
+      'Timer reset! Return to the cyan beacon and hold for {extractionSeconds}s.',
+      'Clock reset. Back to the cyan beacon. Hold for {extractionSeconds}s.',
+      'Timer reset. Get to the cyan ring and hold for {extractionSeconds}s.'
+    ],
+    extractionFinal: [
+      'Three seconds left! Stay in the ring!',
+      'Hold your ground! Three seconds to go.',
+      'Stay put! Just three more seconds.'
+    ],
+    huntComplete: [
+      'Extraction confirmed. Good work.',
+      'Got you. Welcome back.',
+      'You’re out. Nice work.',
+      'Got you. Breathe.'
+    ],
+    bitten: [
+      'You’re bitten. Break contact until you heal.',
+      'You took a bite. Keep your distance.',
+      'That’s a bite. Give yourself room to heal.',
+      'They got you. Keep clear till you heal.'
+    ],
+    recovered: [
+      'You’re clear. Back to full strength.',
+      'Vitals steady. You’re good to go.',
+      'You beat the bite. Back to full strength.',
+      'Full strength. Had me worried there.'
+    ],
+    death: [
+      'Can you hear me? Do you want to keep going?',
+      'Still with me? Want to try again?',
+      'Talk to me. Ready to get back up?'
+    ],
+    postRevival: [
+      'There you are. I’ve got your signal.',
+      'Back on my screen. Stay with me.',
+      'There’s that pulse. Welcome back.',
+      'I hear you. Let’s keep it that way.'
+    ],
+    fewMore: [
+      'Almost clear. Stay sharp.',
+      'Just a few more.',
+      'Nearly there. Make these count.',
+      'Just a few left. Don’t get sloppy.'
+    ],
+    lastOne: [
+      'One more for the beacon.',
+      'One to go. Then get out.',
+      'Last one. Make it count.',
+      'Just one left. Finish it.'
+    ],
+    lowHealth: [
+      'Vitals critical. Get clear.',
+      'You’re hurt bad. Find some space.',
+      'I’m losing your pulse. Get clear!'
+    ],
+    longRange: [
+      'Nice shot.',
+      'Saw that one from here.',
+      'From way out there? Nice.',
+      'That’s one for the replay.',
+      'I had to zoom in for that one.'
+    ],
+    ammoCache: [
+      'Ammo cache marked nearby.',
+      'Low on ammo? I’ve marked a cache.',
+      'Ammo close by. Look for green.'
+    ],
+    c4Combo: [
+      'Good detonation.',
+      'Felt that one up here.',
+      'That got their attention.'
+    ],
+    uav: [
+      'UAV online.\nScanning for infected.',
+      'Eyes up.\nYou’ve got radar for 30s.',
+      'Radar’s up.\nYou’ve got 30s.'
+    ],
+    uavRear: [
+      'UAV online.\nOne behind you.',
+      'Radar’s up.\nOne on your tail.',
+      'UAV active.\nOne at your back.'
+    ],
+    uavPair: [
+      'UAV online.\nTwo behind you.',
+      'Radar’s up.\nTwo on your tail.',
+      'UAV active.\nTwo at your back.'
+    ],
+    uavGroup: [
+      'UAV online.\nGroup behind you.',
+      'Radar’s up.\nA pack on your tail.',
+      'UAV active.\nCrowd at your back.'
+    ],
+    brute: [
+      'Brute close by. Keep moving.',
+      'Watch that brute.',
+      'Brute nearby. Give him room.'
+    ],
+    surrounded: [
+      'They’re closing in. Find a gap.',
+      'You’re surrounded. Move!',
+      'They’re all around you. Break through!'
+    ]
   },
 
   audio: {
