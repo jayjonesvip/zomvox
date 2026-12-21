@@ -534,3 +534,11 @@ body.cruising :is(#touchC4,#c4Hud) { display:none!important; }
   #cruiseStart small { display:none; }
   #cruiseStart:not([hidden]) { min-height:40px; }
 }
+
+#openCabin {
+  position:fixed; left:50%; top:62%; transform:translateX(-50%); z-index:35;
+  border:2px solid #92efff; border-radius:8px; padding:12px 22px;
+  background:#06222cf5; color:#defaff; box-shadow:0 4px 24px #01151a99;
+  font:900 15px system-ui,sans-serif; text-transform:uppercase; letter-spacing:.08em;
+  cursor:pointer; touch-action:manipulation;
+}

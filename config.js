@@ -17,7 +17,7 @@ window.ZOMVOX_CONFIG = {
     Bump this when you make visible changes so you can tell the browser
     loaded the newest version.
   */
-  buildVersion: '2026.12.20.3',
+  buildVersion: '2026.12.20.5',
 
   /*
     Seed used for deterministic world generation.
