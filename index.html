@@ -42,10 +42,10 @@
 <link rel="preload" as="image" href="assets/island-wide.jpg" media="(orientation: landscape)" />
 <link rel="preload" as="image" href="assets/island-tall.jpg" media="(orientation: portrait)" />
 <link rel="preload" as="image" href="assets/title.svg" />
-<link rel="stylesheet" href="styles.css?v=2026.12.15.9" />
-<link rel="stylesheet" href="hud-theme.css?v=2026.12.15.9" />
-<link rel="stylesheet" href="hunts.css?v=2026.12.15.9" />
-<link rel="stylesheet" href="skins.css?v=2026.12.15.9" />
+<link rel="stylesheet" href="styles.css?v=2026.12.20.2" />
+<link rel="stylesheet" href="hud-theme.css?v=2026.12.20.2" />
+<link rel="stylesheet" href="hunts.css?v=2026.12.20.2" />
+<link rel="stylesheet" href="skins.css?v=2026.12.20.2" />
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
@@ -353,9 +353,15 @@
 <div id="menu">
   <div id="mainMenuCard" class="card">
     <h1><img src="assets/title.svg" alt="ZomVox – Free voxel zombie survival game" /></h1>
-    <p class="menuTagline">Kill zombies. Contain the infection.</p>
+    <p id="menuMessage" class="menuTagline" role="status">Kill zombies. Contain the infection.</p>
     <div class="startActions">
       <button id="play" class="startBtn primaryStart" type="button"><span>Start Hunt</span></button>
+      <button id="cruiseStart" type="button">
+        <svg aria-hidden="true" width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M5 20 2 13l12-4 12 4-3 7M7 11V6h14v5M12 6V3h4v3m-2 3v11M1 24l5-2 4 2 4-2 4 2 4-2 5 2"/>
+        </svg>
+        <span>Cruise Ship<small>Escape the infected liner</small></span>
+      </button>
       <button id="dailyHunt" type="button">
         <svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
           <circle cx="12" cy="12" r="9.5"/><path d="m16 8-2.4 5.6L8 16l2.4-5.6Z" fill="currentColor"/>
@@ -475,7 +481,7 @@
   </div>
   <button id="updateReload" type="button">Reload</button>
 </div>
-<script src="config.js?v=2026.12.15.9"></script>
+<script src="config.js?v=2026.12.20.2"></script>
 <script src="sound.js"></script>
 <script src="audio/audio-config.js"></script>
 <script src="audio/dsp.js"></script>
@@ -484,31 +490,32 @@
 <script src="audio/voice.js"></script>
 <script src="audio/mixer-runtime.js"></script>
 <script src="audio/ambience.js"></script>
-<script src="audio/command.js?v=2026.12.15.9"></script>
-<script src="audio/index.js?v=2026.12.15.9"></script>
-<script src="notifications.js?v=2026.12.15.9"></script>
-<script src="analytics.js?v=2026.12.15.9"></script>
-<script src="skins.js?v=2026.12.15.9"></script>
-<script src="skin-ui.js?v=2026.12.15.9"></script>
-<script src="blaster.js?v=2026.12.15.9"></script>
-<script src="progression.js?v=2026.12.15.9"></script>
-<script src="record-art.js?v=2026.12.15.9"></script>
-<script src="hunts.js?v=2026.12.15.9"></script>
-<script src="hunt-ui.js?v=2026.12.15.9"></script>
-<script src="weather.js?v=2026.12.15.9"></script>
-<script src="terminal.js?v=2026.12.15.9"></script>
-<script src="trailer.js?v=2026.12.15.9"></script>
-<script src="pickups.js?v=2026.12.15.9"></script>
-<script src="vegetation.js?v=2026.12.15.9"></script>
-<script src="terrain.js?v=2026.12.15.9"></script>
-<script src="landscape.js?v=2026.12.15.9"></script>
-<script src="remnants.js?v=2026.12.15.9"></script>
-<script src="canopy.js?v=2026.12.15.9"></script>
-<script src="islands.js?v=2026.12.15.9"></script>
-<script src="coast.js?v=2026.12.15.9"></script>
-<script src="sky.js?v=2026.12.15.9"></script>
-<script src="infected.js?v=2026.12.15.9"></script>
-<script src="field-support.js?v=2026.12.15.9"></script>
-<script src="script.js?v=2026.12.15.9"></script>
+<script src="audio/command.js?v=2026.12.20.2"></script>
+<script src="audio/index.js?v=2026.12.20.2"></script>
+<script src="notifications.js?v=2026.12.20.2"></script>
+<script src="analytics.js?v=2026.12.20.2"></script>
+<script src="skins.js?v=2026.12.20.2"></script>
+<script src="skin-ui.js?v=2026.12.20.2"></script>
+<script src="blaster.js?v=2026.12.20.2"></script>
+<script src="progression.js?v=2026.12.20.2"></script>
+<script src="record-art.js?v=2026.12.20.2"></script>
+<script src="hunts.js?v=2026.12.20.2"></script>
+<script src="hunt-ui.js?v=2026.12.20.2"></script>
+<script src="weather.js?v=2026.12.20.2"></script>
+<script src="terminal.js?v=2026.12.20.2"></script>
+<script src="trailer.js?v=2026.12.20.2"></script>
+<script src="pickups.js?v=2026.12.20.2"></script>
+<script src="vegetation.js?v=2026.12.20.2"></script>
+<script src="terrain.js?v=2026.12.20.2"></script>
+<script src="landscape.js?v=2026.12.20.2"></script>
+<script src="remnants.js?v=2026.12.20.2"></script>
+<script src="canopy.js?v=2026.12.20.2"></script>
+<script src="islands.js?v=2026.12.20.2"></script>
+<script src="coast.js?v=2026.12.20.2"></script>
+<script src="sky.js?v=2026.12.20.2"></script>
+<script src="infected.js?v=2026.12.20.2"></script>
+<script src="field-support.js?v=2026.12.20.2"></script>
+<script src="cruise.js?v=2026.12.20.2"></script>
+<script src="script.js?v=2026.12.20.2"></script>
 </body>
 </html>

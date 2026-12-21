@@ -10,6 +10,12 @@
 
 The game runs directly in the browser with WebGL. There is no build step, package install, bundler, backend, or asset pipeline required.
 
+## Cruise Ship
+
+Wake up unarmed and follow the lights up the stairs. Approach the drone crate once it lands and press **E**, click, or tap the fire button. The crate contains a blaster with unlimited reserve ammunition and a radio headset. Reload with **R** or let the empty magazine reload automatically.
+
+Clear all 17 infected passengers across both decks. Two cabins stand open and empty. Each of the four red-locked cabins holds a passenger. Shoot anywhere on a locked door to break it open, then hold the marked drop zone once the ship is clear. There are no extra drops, C4, or reinforcements. This standalone mission leaves island progression unchanged.
+
 ## Island skies and infected
 
 The sky uses a single procedural cloud texture and each island's own palette. Weather changes the cloud cover and sunlight. Tundra has an aurora after dark. The original world cells and day cycle are preserved.
@@ -243,7 +249,7 @@ Common tuning options live in `config.js` under `window.ZOMVOX_CONFIG`. Edit tha
 
 ```js
 window.ZOMVOX_CONFIG = {
-  buildVersion: '2026.12.15.9',
+  buildVersion: '2026.12.20.2',
   initialSeed: 729641,
 
   environment: {
@@ -427,6 +433,7 @@ Mission Command uses an animated voxel portrait, text and the briefing sound. Th
 |-- skins.css
 |-- progression.js
 |-- record-art.js
+|-- cruise.js
 |-- hunts.js
 |-- hunt-ui.js
 |-- hunts.css

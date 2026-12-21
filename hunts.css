@@ -1,6 +1,6 @@
 /* Additional menu actions */
 #mainMenuCard .startActions { max-width: 440px; gap: 10px; }
-#dailyHunt, #recordsButton, #recordsClose, .reportTools button {
+:is(#dailyHunt,#cruiseStart), #recordsButton, #recordsClose, .reportTools button {
   appearance: none;
   cursor: pointer;
   color: #d7e9e2;
@@ -12,7 +12,7 @@
   background: #06100eee;
   min-height: 44px;
 }
-#dailyHunt:not([hidden]) {
+:is(#dailyHunt,#cruiseStart):not([hidden]) {
   display: flex;
   gap: 13px;
   align-items: center;
@@ -25,12 +25,12 @@
   font-size: 15px;
   letter-spacing: .09em;
 }
-#dailyHunt svg { flex-shrink: 0; }
+:is(#dailyHunt,#cruiseStart) svg { flex-shrink: 0; }
 #dailyDetails { display: block; font-size: 12px; color: #d9e4de; margin-top: 3px; text-transform: none; letter-spacing: 0; }
 #dailyClock { margin-left: auto; color: #ebcb89; text-align: right; font: bold 11px/1.45 monospace; letter-spacing: 0; white-space: pre; }
 .reportTools { display: flex; justify-content: center; gap: 8px; }
 #installApp { padding: 7px 12px; font-size: 11px; }
-#dailyHunt:hover, #recordsButton:hover, .reportTools button:hover, #recordsClose:hover { border-color: white; }
+:is(#dailyHunt,#cruiseStart):hover, #recordsButton:hover, .reportTools button:hover, #recordsClose:hover { border-color: white; }
 body.gold-reticle #reticle:not(.hit):not(.kill):not(.on-target) .tick { background: #ffcd43; box-shadow: 0 0 5px #ffd45590; }
 
 /* Career and extraction reports */
@@ -141,7 +141,7 @@ body:has(.hasReport) :is(#toast,#mobileControls,#popFeed) { visibility: hidden; 
 
 @media (max-width: 520px) {
   #mainMenuCard .startActions { width: min(85vw, 400px); }
-  #dailyHunt:not([hidden]) { gap: 8px; padding: 8px 10px; font-size: 13px; }
+  :is(#dailyHunt,#cruiseStart):not([hidden]) { gap: 8px; padding: 8px 10px; font-size: 13px; }
   #dailyDetails { font-size: 11px; }
   #dailyClock { font-size: 10px; }
   #installApp { padding: 6px; font-size: 10px; }
@@ -153,7 +153,7 @@ body:has(.hasReport) :is(#toast,#mobileControls,#popFeed) { visibility: hidden; 
   #mainMenuCard .menuTagline { margin: 0 0 12px; font-size: 10px; }
   #mainMenuCard .startActions { gap: 6px; max-width: min(410px, 76vw); }
   #mainMenuCard .startBtn { min-height: 44px; padding: 6px; }
-  #dailyHunt:not([hidden]) { min-height: 52px; padding-block: 5px; }
+  :is(#dailyHunt,#cruiseStart):not([hidden]) { min-height: 52px; padding-block: 5px; }
   #huntDecisionOverlay.hasReport .huntDecisionCard { padding: 9px 12px; width: min(510px, 93vw); }
   .hasReport .briefingTopline { display: none; }
   .reportTop { margin: 0 0 6px; }
@@ -286,7 +286,7 @@ body:has(.hasReport) :is(#toast,#mobileControls,#popFeed) { visibility: hidden; 
 @media (orientation: landscape) and (max-width: 880px) {
   #menu, #splash { --title-width: clamp(260px, 41vw, 360px); }
   #mainMenuCard .startActions { width: 100%; }
-  #dailyHunt:not([hidden]) { padding-inline: 10px; gap: 7px; font-size: 13px; }
+  :is(#dailyHunt,#cruiseStart):not([hidden]) { padding-inline: 10px; gap: 7px; font-size: 13px; }
   #dailyClock { font-size: 10px; }
   #dailyDetails { font-size: 11px; }
   #menu .controlsButton { left: auto; right: calc(74px + env(safe-area-inset-right)); }
@@ -316,7 +316,7 @@ body:has(.hasReport) :is(#toast,#mobileControls,#popFeed) { visibility: hidden; 
   #menu .settingsGear { right:14px; }
 }
 @media (orientation: portrait) and (max-height: 680px) {
-  #mainMenuCard .startBtn, #dailyHunt:not([hidden]) { min-height: 46px; padding-block:5px; }
+  #mainMenuCard .startBtn, :is(#dailyHunt,#cruiseStart):not([hidden]) { min-height: 46px; padding-block:5px; }
 }
 
 /* Optional missions use the existing drop-in radio and results card. */
@@ -520,4 +520,17 @@ body:has(.hasReport) :is(#toast,#mobileControls,#popFeed) { visibility: hidden; 
   #almostUnlock > div { display: flex; align-items: center; flex-wrap: wrap; gap: 1px 9px; }
   #almostUnlock small { font-size: 9px; letter-spacing: .04em; }
   .hasReport .reportTools { margin: 5px 0 0; }
+}
+
+#cruiseStart:not([hidden]) {
+  color:#91ebff;
+  border-color:#58cbe499;
+  background:linear-gradient(110deg,#102f3afa,#071319fc);
+}
+#cruiseStart small { display:block; margin-top:3px; font-size:12px; text-transform:none; letter-spacing:0; color:#d9e4de; }
+body.cruising :is(#touchC4,#c4Hud) { display:none!important; }
+#mainMenuCard { overflow-y:auto; max-height:94dvh; }
+@media(max-height:550px) {
+  #cruiseStart small { display:none; }
+  #cruiseStart:not([hidden]) { min-height:40px; }
 }

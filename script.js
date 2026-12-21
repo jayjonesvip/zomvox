@@ -162,6 +162,7 @@
     fog: configBoolean(ENV_CONFIG, 'fog', true)
   };
 
+  let ship = null;
   const BLOCK = {
     GRASS: 1,
     DIRT: 2,
@@ -329,7 +330,7 @@
     'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight',
     'Space', 'ShiftLeft', 'ShiftRight'
   ]);
-  const BUILD_VERSION = configString(CONFIG, 'buildVersion', '2026.12.15.9');
+  const BUILD_VERSION = configString(CONFIG, 'buildVersion', '2026.12.20.2');
   let lastFrame = performance.now();
   const cycleStartedAt = performance.now();
   let fpsAvg = 60;
@@ -512,7 +513,7 @@
     extractionHold: 'hold', extractionFinal: 'hold'
   };
   const priorities = {
-    death: 6, huntComplete: 6, bitten: 4, lowHealth: 4,
+    shipBrief: 5, death: 6, huntComplete: 6, bitten: 4, lowHealth: 4,
     uav: 3, uavRear: 3, uavPair: 3, uavGroup: 3, dropIn: 3, dropReturn: 3,
     lastOne: 2, postRevival: 2, recovered: 2, ammoCache: 2
   };
@@ -604,7 +605,10 @@
   }
 
   function showRadioComms(key, duration = 3.4) {
-    const lines = COMMS_CONFIG[key];
+    if (ship && !ship.opened) return false;
+    const lines = key === 'shipBrief'
+      ? 'Rescue here. Shoot the red-locked doors. Clear every passenger and return to the drop zone for pickup.'
+      : COMMS_CONFIG[key];
     if (!radioComms || !radioCommsText) return false;
     const extractionCall = extractionCalls[key];
     const dropCall = key === 'dropIn' || key === 'dropReturn';
@@ -741,7 +745,7 @@
   function updateStreakHud(dt = 0) {
     if (!streakHud || !streakText || !streakFill) return;
     if (streakHudFlashTimer > 0) streakHudFlashTimer = Math.max(0, streakHudFlashTimer - dt);
-    const active = gunUnlocked() && mission.phase === PHASE_ZOMBIE_THREAT && !mission.completed && !deathState.active;
+    const active = !ship && gunUnlocked() && mission.phase === PHASE_ZOMBIE_THREAT && !mission.completed && !deathState.active;
     streakHud.hidden = !active;
     if (!active) return;
     const rawStep = player.lifeKills % STREAK_REWARD_KILLS;
@@ -779,7 +783,7 @@
   function analyticsContext(extra = {}) {
     return {
       hunt_number: analyticsState.huntStarts,
-      hunt_mode: dailyDay === null ? 'frontier' : 'daily',
+      hunt_mode: ship ? 'cruise' : dailyDay === null ? 'frontier' : 'daily',
       hunt_phase: mission.phase === PHASE_EXFIL ? 'extraction' : 'hunt',
       island: currentLocationLabel(),
       biome: currentBiome(),
@@ -1386,13 +1390,14 @@
   }
 
   function currentLocationLabel() {
-    return currentBiomeLabel() + ' Island';
+    return ship ? 'Cruise Ship' : currentBiomeLabel() + ' Island';
   }
 
   function updateStartButtonLabel() {
     const label = play ? play.querySelector('span') : null;
-    if (label) label.textContent = desktopPaused ? 'Resume Hunt' : 'Start Hunt';
+    if (label) label.textContent = desktopPaused ? (ship ? 'Resume Cruise' : 'Resume Hunt') : 'Start Hunt';
     $('dailyHunt').hidden = desktopPaused;
+    $('cruiseStart').hidden = desktopPaused;
     huntUI.menu();
   }
 
@@ -1462,6 +1467,8 @@
   let dailyDay = null;
   let regularPerks = null;
   let attempt = null;
+
+  const menuTagline = $('menuMessage').textContent;
   let report = null;
   let chain = null;
   // On reload, bank the last completed report unless the player already chose to continue.
@@ -2275,6 +2282,21 @@
       return vec3(1.,.12,.12);
     }
     vec3 baseColor(float t, vec3 n){
+      // Cruise passengers use shaded skin and fabric, separate from pickup glow.
+      if(t > 127.5){
+        if(t < 128.5) return vec3(.38,.21,.15);
+        if(t < 129.5) return vec3(.59,.35,.24);
+        if(t < 130.5) return vec3(.80,.52,.37);
+        if(t < 131.5) return vec3(.94,.69,.54);
+        if(t < 132.5) return vec3(.99,.81,.69);
+        if(t < 133.5) return vec3(.95,.19,.21);
+        if(t < 134.5) return vec3(.04,.68,.75);
+        if(t < 135.5) return vec3(.13,.33,.84);
+        if(t < 136.5) return vec3(.94,.52,.08);
+        if(t < 137.5) return vec3(.67,.24,.65);
+        if(t < 138.5) return vec3(.95,.91,.76);
+        return vec3(.92,.29,.51);
+      }
       if(t > 123.5) return pickupAccent(t);
       if(t > 109.5) return rvFinish(t,n,vUv);
       if(t > 105.5) return drumFinish(t,n,vUv);
@@ -2604,7 +2626,7 @@
       color += vec3(.082,.034,.011) * dusk * max(n.y,0.);
       if(vType > 95.5 && vType < 102.5) color *= .81 + .23*vUv.y;
       if(abs(vType - 104.) < .5) color = vec3(1.,.77,.38);
-      if(vType > 123.5){
+      if(vType > 123.5 && vType < 127.5){
         color = pickupAccent(vType) * (.98 + .08*sin(uTime*3.2));
       } else if(vType > 109.5){
         color *= .91;
@@ -3379,6 +3401,10 @@
     const ck = chunkKey(cx, cz);
     if (loadedChunks.has(ck)) return;
     loadedChunks.add(ck);
+    if (ship) {
+      plantsByChunk.set(ck, []);
+      return;
+    }
     const x0 = cx * CHUNK_SIZE, z0 = cz * CHUNK_SIZE;
     const biome = currentBiome();
     let hasLand = false;
@@ -3796,11 +3822,11 @@
     const biome = currentBiome();
     const rock = IslandTerrain.stone[biome] || BLOCK.STONE;
     const x0 = cx * CHUNK_SIZE, z0 = cz * CHUNK_SIZE;
-    const site = remnantSite(x0,z0,biome);
+    const site = ship ? null : remnantSite(x0,z0,biome);
     for (let x = x0; x < x0 + CHUNK_SIZE; x++) {
       for (let z = z0; z < z0 + CHUNK_SIZE; z++) {
         if (!inland(x, z)) continue;
-        IslandCoast.dress(detail, x, z, WATER_LEVEL, WORLD_MIN, WORLD_MAX,
+        if (!ship) IslandCoast.dress(detail, x, z, WATER_LEVEL, WORLD_MIN, WORLD_MAX,
           OCEAN_ENABLED && OCEAN_PADDING > 0, biome, getBlock, BLOCK, seededHash, pushBox, inland);
         for (let y = 0; y <= MAX_Y + 26; y++) {
           const type = getBlock(x, y, z);
@@ -3863,6 +3889,7 @@
         IslandTerrain.buildTower(plan, opaque, detail, pushBox);
       }
     }
+    if (ship && cx === 0 && cz === 0) ship.trim(opaque, pushBox);
     disposeChunkMesh(ck);
     if (!opaque.length && !water.length && !detail.length) return;
     chunkMeshes.set(ck, {
@@ -4106,7 +4133,7 @@
   }
 
   function enemyVariantStats(x, z) {
-    const roll = seededHash(x * 12.7 - 4, z * 8.4 + 6);
+    const roll = ship ? 0 : seededHash(x * 12.7 - 4, z * 8.4 + 6);
     if (roll < 0.62) {
       return { kind: 'normal', windup: .38, hp: 48, speed: 2.55, scale: 1, attackCooldown: .9, retreat: .34, bodyType: 10, limbType: 11, eyeType: 12 };
     }
@@ -4122,19 +4149,26 @@
     return { kind: 'grey', windup: .48, hp: 118, speed: 1.18, scale: 1, attackCooldown: 1.15, retreat: .38, bodyType: 35, limbType: 36, eyeType: 12 };
   }
 
-  function spawnEnemy(nearby = false) {
-    const p = enemySpawnPoint(nearby);
+  function spawnEnemy(nearby = false, passenger = null) {
+    if (ship && !passenger) return;
+    const p = passenger || enemySpawnPoint(nearby);
     if (!p) return;
     const variant = enemyVariantStats(p.x, p.z);
+    if (passenger) {
+      variant.scale = p.look.height;
+      variant.bodyType = p.look.skin;
+      variant.speed /= p.look.width;
+    }
     const dx = player.pos[0] - p.x, dz = player.pos[2] - p.z;
-    const spawnDepth = 1.95 * variant.scale;
+    const spawnDepth = passenger ? 0 : 1.95 * variant.scale;
     enemies.push({
+      passenger,
       x: p.x,
       y: p.y - spawnDepth,
       z: p.z,
       spawnY: p.y - spawnDepth,
       targetY: p.y,
-      emerge: 0,
+      emerge: passenger ? 1 : 0,
       hp: variant.hp,
       maxHp: variant.hp,
       speed: variant.speed,
@@ -4367,7 +4401,7 @@
   }
 
   function canPlayZombieMoan() {
-    return gunUnlocked() && !mission.completed && !deathState.active && !worldRebuildState.active && !isMenuOpen();
+    return (ship || gunUnlocked()) && !mission.completed && !deathState.active && !worldRebuildState.active && !isMenuOpen();
   }
 
   function updateZombieMoans(dt) {
@@ -4411,13 +4445,13 @@
   }
 
   function updateEnemies(dt) {
-    if (!gunUnlocked() || mission.completed || deathState.active) return;
+    if ((!ship && !gunUnlocked()) || mission.completed || deathState.active) return;
     updatePursuitMap();
     updateBile(dt);
     if (deathState.active) return;
     nextSpawnTimer -= dt;
     const enemyCap = ENEMY_CAP + hordeLevel * HORDE_CAP_BONUS;
-    if (nextSpawnTimer <= 0 && enemies.length < enemyCap) {
+    if (!ship && nextSpawnTimer <= 0 && enemies.length < enemyCap) {
       const defending = mission.phase === PHASE_EXFIL && inLandingZone();
       spawnEnemy(defending);
       const pressure = Math.min(1.8, hordeLevel * .18);
@@ -4437,6 +4471,12 @@
       }
       const dx = player.pos[0] - e.x, dz = player.pos[2] - e.z;
       const dist = Math.hypot(dx, dz) || 1;
+      if (ship) {
+        if (e.passenger.cabin?.locked) continue;
+        // Passengers stir locally until only a few are left.
+        const range = ship.opened ? (enemies.length <= 5 ? 70 : 14) : 5;
+        if (dist > range && e.hp === e.maxHp) continue;
+      }
       const targetFace = Math.atan2(dx, -dz);
       e.face = lerpAngle(e.face ?? targetFace, targetFace, Math.min(1, dt * 9));
       let moved = false;
@@ -4534,6 +4574,10 @@
     return true;
   }
   function beginDeathSequence() {
+    if (ship) {
+      finishCruise(false);
+      return;
+    }
     if (deathState.active || worldRebuildState.active) return;
     clearMovementInput();
     deathState.active = true;
@@ -4793,7 +4837,7 @@
     const add = Math.max(0, Math.min(player.reserve, player.reloadTotal, player.magSize - player.mag));
     if (add > 0) {
       player.mag += add;
-      player.reserve -= add;
+      if (!ship) player.reserve -= add;
     }
     player.reloading = false;
     player.reloadTimer = 0;
@@ -4841,7 +4885,7 @@
     for (const e of enemies) {
       if (e.dead || e.hp <= 0) continue;
       const scale = (e.variant && e.variant.scale) || (e.big ? 1.18 : 1);
-      const sx = .58 * scale;
+      const sx = .58 * scale * (e.passenger?.look.width ?? 1);
       const top = e.y + 2.02 * scale;
       const headLine = e.y + 1.26 * scale;
       if (Math.abs(px - e.x) < sx && Math.abs(pz - e.z) < sx && py >= e.y && py <= top) return { enemy: e, head: py >= headLine };
@@ -4899,7 +4943,7 @@
       const closestY = eye[1] + dir[1] * along;
       const closestZ = eye[2] + dir[2] * along;
       const miss = Math.hypot(cx - closestX, cy - closestY, cz - closestZ);
-      if (miss > 0.64 * scale) continue;
+      if (miss > 0.64 * scale * (enemy.passenger?.look.width ?? 1)) continue;
       if (!best || along < best.dist) best = { enemy, dist: along };
     }
 
@@ -4970,7 +5014,7 @@
       kill_streak: streak,
       remaining: Math.max(0, currentInfectedGoal() - player.kills)
     });
-    const reward = FieldSupport.reward(streak);
+    const reward = !ship && FieldSupport.reward(streak);
     let rewarded = false;
     if (reward) {
       triggerStreakHudReward();
@@ -4979,14 +5023,15 @@
     lastKillTime = performance.now() / 1000;
     killComboCount = streak;
     maybeVoiceFewMore();
-    checkHordeLevel();
-    if (!rewarded) spawnEnemyDrop(enemy);
+    if (!ship) checkHordeLevel();
+    if (!ship && !rewarded) spawnEnemyDrop(enemy);
     return true;
   }
 
   function shoot() {
     if (deathState.active || extractionState.active || mission.huntDecisionActive) return;
     if (!gunUnlocked()) {
+      if (ship) return openShipCrate();
       popMessage('WEAPON UNAVAILABLE', 'small');
       return;
     }
@@ -5025,7 +5070,15 @@
         pulseHitMarker('hit');
       }
     } else if (hit.kind === 'surface') {
-      spawnParticles(hit.point[0], hit.point[1], hit.point[2], 5, hit.type);
+      if (ship?.breach(hit.point, setBlock)) {
+        mapEnemyTerrain();
+        queueRebuild(Math.floor(hit.point[0]), Math.floor(hit.point[2]));
+        spawnParticles(...hit.point, 24, BLOCK.WOOD);
+        sound('block');
+        popMessage('CABIN OPEN', 'small');
+      } else {
+        spawnParticles(...hit.point, 5, hit.type);
+      }
       sound('block');
     } else if (hit.kind === 'barrel') {
       detonateToxicBarrel(hit.barrel);
@@ -5435,7 +5488,8 @@
   function updateShootButtonState() {
     if (!touchShoot) return;
     const unlocked = gunUnlocked();
-    const ready = !mission.insertionActive && unlocked;
+    const ready = !mission.insertionActive && (unlocked || ship?.ready);
+    if (ship && !unlocked) touchShoot.setAttribute('aria-label', 'Open crate');
     touchShoot.classList.toggle('unavailable', !ready);
     touchShoot.setAttribute('aria-disabled', ready ? 'false' : 'true');
   }
@@ -5461,6 +5515,7 @@
       shoot();
       return;
     }
+    if (ship) return openShipCrate();
     showToast('Find the translucent yellow shutdown block at the source.');
   }
 
@@ -5599,6 +5654,7 @@
     if (mission.completed) return;
     mission.completed = true;
     vibrate([35, 50, 65]);
+    if (ship) return finishCruise(true);
     finishAttempt(true, 'extracted');
     nextSpawnTimer = 999;
     clearRemainingMissionEnemies();
@@ -5677,7 +5733,7 @@
       if (pickupBoost.textContent !== boostText) pickupBoost.textContent = boostText;
     }
     const mode = dailyDay === null ? 'Hunt' : 'Daily';
-    const text = mission.completed ? 'Extraction complete' : mission.phase === PHASE_EXFIL
+    const text = ship ? shipObjective(count) : mission.completed ? 'Extraction complete' : mission.phase === PHASE_EXFIL
       ? 'Extract at drop zone' : mode + ' · ' + count + ' remain';
     updateExfilHud();
     setKillHud(false, count);
@@ -5737,6 +5793,7 @@
     updateWeaponReload(dt);
     updateDropBriefing();
     updateMovement(dt);
+    if (ship && !ship.opened) ship.tick(dt, player.pos);
     updateWaterHazard(dt);
     updateLowHealthFeedback(dt);
     updateEnemies(dt);
@@ -5757,7 +5814,7 @@
       bullets[i].classList.toggle('spent', i >= player.mag);
     }
     if (clipText) clipText.textContent = String(player.mag);
-    if (reserveText) reserveText.textContent = String(player.reserve);
+    if (reserveText) reserveText.textContent = ship ? '∞' : String(player.reserve);
     weaponPanel.classList.toggle('reloading', player.reloading);
   }
 
@@ -5836,7 +5893,7 @@
       label = 'INFECTED CONTACT';
       tone = 'danger';
     } else if (mission.objectiveAcknowledged) {
-      label = 'TOXIN ALERT';
+      label = ship ? 'UNARMED' : 'TOXIN ALERT';
       tone = 'warn';
     }
     fieldStatusText.textContent = label;
@@ -5927,6 +5984,7 @@
   function buildDynamicMesh(time) {
     const arr = [];
     liveContacts.length = 0;
+    if (ship) ship.draw(arr, pushBox, pushBoxY);
     drawCrates(arr, time);
     for (const orb of bileOrbs) {
       pushBox(arr, orb.x - .14, orb.y - .14, orb.z - .14, .28, .28, .28, 23);
@@ -5971,10 +6029,12 @@
       const elbowBend = .30 * (1 - reach) * (1 - attackReach);
       const dx = eye[0]-x, dz = eye[2]-z, c = Math.cos(yaw), s = Math.sin(yaw);
       const localEye = [dx*c+dz*s,eye[1]-y,dz*c-dx*s];
+      const breadth = scale * (e.passenger?.look.width ?? 1);
       const box = (bx, by, bz, w, h, d, material, pitch = 0, py = 0, pz = 0) =>
-        pushBoxJointY(arr, x, y, z, (bx-w/2)*scale, by*scale, (bz-d/2)*scale,
-          w*scale, h*scale, d*scale, py*scale, pz*scale, pitch, yaw, material, localEye);
+        pushBoxJointY(arr, x, y, z, (bx-w/2)*breadth, by*scale, (bz-d/2)*scale,
+          w*breadth, h*scale, d*scale, py*scale, pz*scale, pitch, yaw, material, localEye);
       drawInfected(box, {
+        look: e.passenger?.look,
         kind: stats.kind, skin: bodyType, eye: eyeType, seed: e.blinkSeed || 0,
         distance: playerDistance / scale, cycle: e.walkCycle, motion: moveBlend, terrain,
         forward: e.walkForward, lateral: e.walkSide,
@@ -6167,7 +6227,7 @@ function currentWaterIsDangerous() {
     currentSeed = seed;
     report = null;
     // The menu also generates scenery. Only playable islands count.
-    attempt = activeQuickGoal ? H.start(activeQuickBiome, activeQuickGoal, dailyDay) : null;
+    attempt = !ship && activeQuickGoal ? H.start(activeQuickBiome, activeQuickGoal, dailyDay) : null;
     mission.islandIndex = 0;
     world.fill(0);
     customMeshCells.fill(0);
@@ -6261,6 +6321,26 @@ function currentWaterIsDangerous() {
     setWeaponUnlocked(false);
     currentChunkX = 999999;
     currentChunkZ = 999999;
+    if (ship) {
+      inland = ship.contains;
+      ship.build(genSetBlock);
+      player.c4 = 0;
+      player.invuln = 0;
+      player.yaw = player.pitch = 0;
+      player.vel = [0,0,0];
+      player.pos = [.5, ship.lower + .001, -29.5];
+      mission.landingZone = ship.zone;
+      mission.zoneMarkers = [];
+      mission.uplinkSeconds = extractionFlareTimer = 0;
+      mission.objectiveAcknowledged = true;
+      crates = [];
+      crateTiles.clear();
+      ensureChunks(true);
+      mapEnemyTerrain();
+      rebuildMeshes();
+      for (const passenger of ship.passengers) spawnEnemy(false, passenger);
+      return;
+    }
     inland = IslandShape.create(activeQuickBiome, currentSeed, WORLD_MIN, WORLD_MAX, ISLAND_WIDTH, runwayEastWest());
     // Center landmark and starting chunks.
     player.pos = [0.5, 18, 0.5];
@@ -6318,6 +6398,79 @@ function currentWaterIsDangerous() {
     requestPointerLockAfterUi();
   }
 
+  function shipBearing(target) {
+    const bearing = Math.atan2(target.x-player.pos[0], target.z-player.pos[2]);
+    return '↑↗→↘↓↙←↖'[Math.round((player.yaw-bearing)*4/Math.PI) & 7];
+  }
+
+  function shipObjective(count) {
+    if (mission.phase === PHASE_EXFIL) return 'Rescue · Return to the drop zone';
+    if (ship.opened) {
+      let nearest = Infinity, target;
+      for (const e of enemies) {
+        if (e.dead) continue;
+        const distance = Math.hypot(e.x-player.pos[0], e.z-player.pos[2]);
+        if (distance < nearest) {
+          nearest = distance;
+          target = e;
+        }
+      }
+      if (target?.passenger.cabin?.locked) {
+        const door = target.passenger.cabin;
+        return count + ' left · Shoot red locks ' + shipBearing({x:door.x+.5,z:door.z+1});
+      }
+      if (target && nearest > 12) {
+        return count + ' remain · ' + shipBearing(target) + ' ' + Math.round(nearest) + ' m';
+      }
+      return 'Clear the ship · ' + count + ' remain';
+    }
+    if (!ship.elapsed) return 'Unarmed · Follow the lights upstairs';
+    if (ship.elapsed < 2.4) return 'Upper deck · Drone inbound';
+    if (ship.ready) return touchMode ? 'Tap fire to open crate' : 'E / Click · Open crate';
+    return 'Drone crate · ' + shipBearing(ship.zone) + ' ' + Math.ceil(horizontalZoneDistance()) + ' m';
+  }
+
+  function openShipCrate() {
+    if (!ship?.ready || ship.opened || !isGameLive()) return;
+    ship.opened = true;
+    mission.phase = PHASE_ZOMBIE_THREAT;
+    setWeaponUnlocked(true);
+    sound('confirm');
+    showRadioComms('shipBrief', 6);
+    pulseObjectiveHud();
+  }
+
+  function startCruise() {
+    if (desktopPaused) return;
+    sound('confirm');
+    $('menuMessage').textContent = menuTagline;
+    ship = createCruiseShip(WATER_LEVEL, BLOCK);
+    document.body.classList.add('cruising');
+    regularPerks = { ...activePerks };
+    resetActivePerks();
+    mission.quickBiome = 'forest';
+    mission.quickGoal = ship.passengers.length;
+    generateWorld(20261220);
+    enterGameFromMenu();
+    showToast('You wake in your cabin. A drone is heading for the upper deck.');
+  }
+
+  function finishCruise(rescued) {
+    const result = rescued ? 'Rescued · All passengers cleared' :
+      'Lost at sea · ' + player.kills + ' of ' + ship.passengers.length + ' cleared';
+    sound(rescued ? 'objectiveClear' : 'wave');
+    for (const enemy of enemies) stopEnemySounds(enemy);
+    enemies = [];
+    bileOrbs = [];
+    ship = null;
+    document.body.classList.remove('cruising');
+    Object.assign(activePerks, regularPerks);
+    regularPerks = null;
+    renderFieldPerks();
+    $('menuMessage').textContent = result;
+    returnToMainMenu(result);
+  }
+
   function startHunt() {
     if (desktopPaused) {
       sound('confirm');
@@ -6327,6 +6480,7 @@ function currentWaterIsDangerous() {
       return;
     }
     sound('confirm');
+    $('menuMessage').textContent = menuTagline;
     const next = chooseNextHunt();
     trackHuntStarted(next, 'menu');
     document.body.classList.add('quick-mode');
@@ -6336,7 +6490,7 @@ function currentWaterIsDangerous() {
 
   function canPauseToMenu() {
     return !touchMode &&
-      gunUnlocked() &&
+      (ship || gunUnlocked()) &&
       menu.style.display === 'none' &&
       !deathState.active &&
       !worldRebuildState.active &&
@@ -6413,6 +6567,7 @@ function currentWaterIsDangerous() {
       if (canRequestGameplayPointerLock() && document.pointerLockElement !== canvas) requestPointerLockSafe();
     }, 80);
   }
+  $('cruiseStart').addEventListener('click', startCruise);
   play.addEventListener('click', startHunt);
   $('dailyHunt').addEventListener('click', () => {
     if (desktopPaused) return;
@@ -6519,6 +6674,7 @@ function currentWaterIsDangerous() {
       keys[e.code] = true;
       e.preventDefault();
     }
+    if (e.code === 'KeyE' && !e.repeat) openShipCrate();
     if (e.code === 'KeyR' && !e.repeat) startReload();
     if (e.code === 'KeyC' && !e.repeat) placeC4();
     if (e.code === 'KeyN' && !e.repeat && attempt && !worldRebuildState.active) {
