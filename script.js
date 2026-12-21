@@ -330,7 +330,7 @@
     'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight',
     'Space', 'ShiftLeft', 'ShiftRight'
   ]);
-  const BUILD_VERSION = configString(CONFIG, 'buildVersion', '2026.12.20.3');
+  const BUILD_VERSION = configString(CONFIG, 'buildVersion', '2026.12.20.4');
   let lastFrame = performance.now();
   const cycleStartedAt = performance.now();
   let fpsAvg = 60;
@@ -509,6 +509,7 @@
   const tongue = $('operatorTongue'), teeth = $('operatorTeeth');
   const brows = $('operatorBrows'), lamp = $('operatorLamp');
   const extractionCalls = {
+    shipInbound: 'return', shipLanded: 'hold',
     extraction: 'return', extractionExit: 'return', extractionRevive: 'return',
     extractionHold: 'hold', extractionFinal: 'hold'
   };
@@ -606,8 +607,10 @@
 
   function showRadioComms(key, duration = 3.4) {
     if (ship && !ship.opened) return false;
-    const lines = key === 'shipBrief'
-      ? `Rescue here. The manifest lists ${ship.passengers.length} passengers and ${ship.crew.length} crew. Shoot the red locks. Clear the ship and return for pickup.`
+    const lines = key === 'shipInbound' ? 'Ship clear. Rescue helicopter inbound. Keep the upper deck landing pad clear.'
+      : key === 'shipLanded' ? 'We’re down on the upper deck. Board through either side door.'
+      : key === 'shipBrief'
+      ? `Rescue here. The manifest lists ${ship.passengers.length} passengers and ${ship.crew.length} crew. Shoot the red locks. Clear the ship. We’ll send a helicopter.`
       : COMMS_CONFIG[key];
     if (!radioComms || !radioCommsText) return false;
     const extractionCall = extractionCalls[key];
@@ -3955,6 +3958,7 @@
   }
 
   function collidesAt(pos) {
+    if (ship?.rescue.blocks(pos)) return true;
     const minX = Math.floor(pos[0] - PLAYER_RADIUS), maxX = Math.floor(pos[0] + PLAYER_RADIUS);
     const minY = Math.floor(pos[1]), maxY = Math.floor(pos[1] + PLAYER_HEIGHT);
     const minZ = Math.floor(pos[2] - PLAYER_RADIUS), maxZ = Math.floor(pos[2] + PLAYER_RADIUS);
@@ -5029,6 +5033,7 @@
   }
 
   function shoot() {
+    if (ship && mission.phase === PHASE_EXFIL) return boardHelicopter();
     if (deathState.active || extractionState.active || mission.huntDecisionActive) return;
     if (!gunUnlocked()) {
       if (ship) return openShipCrate();
@@ -5488,7 +5493,13 @@
   function updateShootButtonState() {
     if (!touchShoot) return;
     const unlocked = gunUnlocked();
-    const ready = !mission.insertionActive && (unlocked || ship?.ready);
+    const ready = ship && mission.phase === PHASE_EXFIL ? ship.rescue.canBoard(player.pos)
+      : !mission.insertionActive && (unlocked || ship?.ready);
+    if (ship && mission.phase === PHASE_EXFIL) {
+      touchShoot.setAttribute('aria-label', 'Board helicopter');
+      touchShoot.textContent = 'BOARD';
+      document.body.classList.add('action-mode');
+    }
     if (ship && !unlocked) touchShoot.setAttribute('aria-label', 'Open crate');
     touchShoot.classList.toggle('unavailable', !ready);
     touchShoot.setAttribute('aria-disabled', ready ? 'false' : 'true');
@@ -5582,10 +5593,24 @@
   }
 
   function holdingExtraction() {
+    if (ship) return ship.rescue.canBoard(player.pos);
     return mission.phase === PHASE_EXFIL && !deathState.active && (mission.completed || inLandingZone());
   }
 
+  function boardHelicopter() {
+    if (!isGameLive() || !ship?.rescue.canBoard(player.pos)) return;
+    completeQuickHunt();
+  }
+
   function updateUplink(dt) {
+    if (ship) {
+      if (ship.rescue.advance(dt,player.pos)) {
+        showRadioComms('shipLanded', 4);
+        sound('confirm');
+        pulseObjectiveHud();
+      }
+      return;
+    }
     if (mission.completed) return;
     emitExtractionFlare(dt);
     const inside = inLandingZone();
@@ -5638,6 +5663,15 @@
     exfilHud.classList.toggle('holding', holding);
     exfilHud.classList.toggle('paused', paused);
     exfilArrow.style.transform = holding ? '' : 'rotate(' + (player.yaw - bearing) + 'rad)';
+    if (ship) {
+      const {waiting, landed} = ship.rescue;
+      exfilReadout.textContent = holding ? 'Board now' : landed ? 'Helicopter' : 'Inbound';
+      exfilHint.textContent = waiting ? 'Step off the pad' : holding ? (touchMode ? 'Tap BOARD' : 'E or click')
+        : landed ? 'Approach a side door' : 'Upper deck';
+      exfilValue.textContent = distance;
+      exfilFill.style.strokeDashoffset = landed ? 0 : 100;
+      return;
+    }
     const label = holding ? 'Hold zone' : paused ? 'Paused' : 'Extraction open';
     const value = holding || paused ? time : distance;
     let hint = holding ? 'Extracting' : paused ? 'Return to zone · ' + distance : 'Hold zone for ' + time;
@@ -5680,6 +5714,12 @@
     trackGameEvent('extraction_available');
     mission.wasInside = false;
     clearTimeout(delayedRadioTimer);
+    if (ship) {
+      showRadioComms('shipInbound', 4.5);
+      sound('rescueHeli');
+      pulseObjectiveHud();
+      return;
+    }
     if (!inLandingZone()) {
       showRadioComms('extraction', 4.6);
       vibrate([30, 55, 30]);
@@ -5887,7 +5927,8 @@
       label = 'SECTOR SECURED';
     } else if (mission.phase === PHASE_EXFIL) {
       const holding = holdingExtraction();
-      label = holding ? 'EXTRACTING' : mission.uplinkSeconds > 0 ? 'UPLINK PAUSED' : 'EXTRACTION OPEN';
+      label = ship ? (ship.rescue.landed ? 'HELICOPTER LANDED' : 'RESCUE INBOUND')
+        : holding ? 'EXTRACTING' : mission.uplinkSeconds > 0 ? 'UPLINK PAUSED' : 'EXTRACTION OPEN';
       tone = holding ? 'holding' : 'beacon';
     } else if (mission.phase === PHASE_ZOMBIE_THREAT) {
       label = 'INFECTED CONTACT';
@@ -6050,7 +6091,11 @@
       }
       appendPickup(arr, p, y, eye);
     }
-    if (mission.phase === PHASE_EXFIL) {
+    if (ship && mission.phase === PHASE_EXFIL) {
+      ship.rescue.draw(arr,pushBox,pushBoxY,pushBoxJointY);
+      const heli = ship.rescue.position();
+      contact(liveContacts,heli.x,ship.zone.y,heli.z,3,1.6,.6/(1+heli.y-ship.zone.y));
+    } else if (mission.phase === PHASE_EXFIL) {
       const { x, y, z } = mission.landingZone;
       // A holographic mast and rising signal bands stay visible above the horde.
       pushBox(arr, x - .55, y + .02, z - .55, 1.1, .18, 1.1, BLOCK.METAL);
@@ -6404,7 +6449,12 @@ function currentWaterIsDangerous() {
   }
 
   function shipObjective(count) {
-    if (mission.phase === PHASE_EXFIL) return 'Rescue · Return to the drop zone';
+    if (mission.phase === PHASE_EXFIL) {
+      if (ship.rescue.waiting) return 'Step off the landing pad';
+      if (!ship.rescue.landed) return 'Helicopter inbound · Upper deck';
+      if (ship.rescue.canBoard(player.pos)) return touchMode ? 'Tap BOARD' : 'E / Click · Board helicopter';
+      return 'Board helicopter · Side doors';
+    }
     if (ship.opened) {
       let nearest = Infinity, target;
       for (const e of enemies) {
@@ -6463,7 +6513,9 @@ function currentWaterIsDangerous() {
     enemies = [];
     bileOrbs = [];
     ship = null;
-    document.body.classList.remove('cruising');
+    mission.phase = PHASE_DROP;
+    document.body.classList.remove('cruising', 'action-mode');
+    setWeaponUnlocked(false);
     Object.assign(activePerks, regularPerks);
     regularPerks = null;
     renderFieldPerks();
@@ -6674,7 +6726,10 @@ function currentWaterIsDangerous() {
       keys[e.code] = true;
       e.preventDefault();
     }
-    if (e.code === 'KeyE' && !e.repeat) openShipCrate();
+    if (e.code === 'KeyE' && !e.repeat) {
+      if (ship && mission.phase === PHASE_EXFIL) boardHelicopter();
+      else openShipCrate();
+    }
     if (e.code === 'KeyR' && !e.repeat) startReload();
     if (e.code === 'KeyC' && !e.repeat) placeC4();
     if (e.code === 'KeyN' && !e.repeat && attempt && !worldRebuildState.active) {

@@ -145,6 +145,8 @@
         break;
       case 'zombieMoan':
         return zombieMoanVoice(level, playbackRate, options);
+      case 'rescueHeli':
+        voice = ambientOneShot(ctx, bank, local, 'heli', { level }); break;
       case 'birds':
         voice = ambientOneShot(ctx, bank, local, 'birds', { level }); bus = 'ambience'; break;
       case 'frogs': voice = frogVoice(level); bus = 'ambience'; break;

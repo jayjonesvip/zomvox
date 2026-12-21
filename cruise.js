@@ -131,7 +131,101 @@ function createCruiseShip(water, B) {
     }
   }
 
-  const state = { cabins, breach, contains, build, trim, passengers, crew, occupants, zone, lower, elapsed:0, opened:false, ready:false,
+  // Approach from starboard, hover clear of the player, then settle onto the skids.
+  const approach = 5, descent = 3;
+  const smooth = u => u*u*(3-2*u);
+  const rescue = {
+    elapsed:0, rotor:0, landed:false, waiting:false,
+    inside(pos) {
+      return Math.abs(pos[0]-zone.x)<3.2 && Math.abs(pos[2]-zone.z)<1.65;
+    },
+    blocks(pos) {
+      return this.elapsed>approach && this.inside(pos);
+    },
+    canBoard(pos) {
+      return this.landed && !this.inside(pos) && Math.abs(pos[1]-upper)<.6 &&
+        Math.abs(pos[0]-zone.x)<=1.65 && Math.abs(pos[2]-zone.z)<=2.95;
+    },
+    advance(dt,pos) {
+      this.rotor = (this.rotor+dt*13)%(2*Math.PI);
+      if (this.landed) return false;
+      this.elapsed = Math.min(approach+descent,this.elapsed+dt);
+      this.waiting = this.elapsed>=approach && this.inside(pos);
+      if (this.waiting) this.elapsed = approach;
+      this.landed = this.elapsed>=approach+descent;
+      return this.landed;
+    },
+    position() {
+      const fly = Math.min(1,this.elapsed/approach);
+      const drop = Math.max(0,(this.elapsed-approach)/descent);
+      const offset = (1-fly)**2;
+      return {x:zone.x+52*offset, y:upper+16*offset+5*(1-smooth(drop)), z:zone.z+6*offset};
+    },
+    draw(arr,box,rotate,joint) {
+      const {x,y,z} = this.position();
+      const white=16, red=133, navy=57, glass=58;
+      const part = (dx,dy,dz,w,h,d,m) => box(arr,x+dx-w/2,y+dy,z+dz-d/2,w,h,d,m);
+      // Painted landing circle and H, visible from either end of the ship.
+      for (let i=0;i<32;i++) {
+        const a=i*Math.PI/16;
+        rotate(arr,zone.x,upper+.01,zone.z,3.7,0,-.32,.16,.025,.64,a,B.BEACON);
+      }
+      for (const sign of [-1,1]) box(arr,zone.x+sign-.15,upper+.02,zone.z-1.5,.3,.02,3,white);
+      box(arr,zone.x-1,upper+.02,zone.z-.15,2,.02,.3,white);
+
+      // Rescue cabin, stepped nose, wraparound glazing and engine housing.
+      part(0,.5,0,4.9,.5,2.3,red);
+      part(-1.73,1,0,1.54,1.65,2.4,white);
+      part(1.73,1,0,1.54,1.65,2.4,white);
+      part(0,.93,0,1.93,.08,2.4,navy);
+      // A recessed jump seat and grab rails make the open cabin visible up close.
+      part(.81,1.28,0,.17,1.08,1.4,navy);
+      part(.52,1.23,0,.7,.17,1.4,navy);
+      part(.71,1.5,0,.08,.72,.15,red);
+      part(-.92,1.05,0,.09,1.45,1.9,navy);
+      part(-2.63,.83,0,.56,.66,2,red);
+      part(-2.56,1.49,0,.36,.88,1.96,glass);
+      part(-2.76,1.49,0,.06,.9,.09,navy);
+      part(-2.15,2.37,0,.85,.26,2,white);
+      part(0,2.65,0,4.4,.24,2.25,red);
+      part(.3,2.89,0,2.3,.48,1.45,navy);
+      part(0,3.37,0,.22,.5,.22,navy);
+      for (const side of [-1,1]) {
+        part(-1.78,1.48,side*1.21,1.26,.94,.06,glass);
+        part(-2.77,1.08,side*.72,.33,.19,.22,B.LAMP);
+        part(1.7,1.64,side*1.22,1.1,.34,.08,red);
+        part(1.7,1.26,side*1.23,.34,1.1,.08,red);
+        // Split cabin doors open during the final approach.
+        part(-.86,1.08,side*.95,.085,1.42,.085,B.LAMP);
+        const slide = smooth(Math.max(0,(this.elapsed-approach-descent+.75)/.75));
+        for (const half of [-1,1]) {
+          const panel = half*(.47+.47*slide);
+          part(panel,.91,side*1.27,.93*(1-slide)+.02,1.6,.05,red);
+        }
+        part(0,.72,side*1.33,1.93,.11,.32,this.landed ? B.BEACON : navy);
+        part(0,.06,side*1.09,5.1,.14,.15,navy);
+        for (const leg of [-1,1]) part(leg*1.48,.2,side*1.09,.15,.4,.13,navy);
+      }
+      // Tail boom, stabilizers, navigation lights and transverse tail rotor.
+      part(3.42,1.72,0,2,.77,.83,red);
+      part(5.16,2.04,0,2.1,.47,.48,white);
+      part(6.14,1.87,0,.53,1.96,.32,red);
+      part(5.36,2.17,0,.53,.14,2.4,red);
+      part(6.14,3.83,0,.19,.15,.2,B.RED_LIGHT);
+      part(6.14,2.79,0,.23,.24,.9,navy);
+      for (let i=0;i<2;i++) {
+        joint(arr,x+6.14,y+2.9,z-.48,-.045,-.07,-.98,.09,.14,1.96,0,0,
+          this.rotor*1.6+i*Math.PI/2,Math.PI/2,navy);
+      }
+      for (let i=0;i<4;i++) {
+        const a = this.rotor+i*Math.PI/2;
+        rotate(arr,x,y+3.87,z,0,0,-.13,5.35,.08,.26,a,navy);
+        rotate(arr,x,y+3.87,z,5.35,0,-.13,.4,.08,.26,a,B.LAMP);
+      }
+    }
+  };
+
+  const state = { rescue, cabins, breach, contains, build, trim, passengers, crew, occupants, zone, lower, elapsed:0, opened:false, ready:false,
     tick(dt,pos) {
       if (pos[2]>=-9 || state.elapsed) state.elapsed += dt;
       state.ready = !state.opened && state.elapsed>=2.4 && Math.hypot(pos[0]-zone.x,pos[1]-upper,pos[2]-zone.z)<2.6;

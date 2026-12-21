@@ -80,3 +80,39 @@ test('drone waits for the stairs and crate requires landing and proximity', () =
   assert.equal(ship.ready, false);
   ship.draw([], (_,x) => assert.ok(Math.abs(x)>3), assert.fail);
 });
+
+test('rescue flies in, waits for a clear pad and lands only once', () => {
+  const {rescue, zone} = createCruiseShip(5, {});
+  const center = [zone.x,zone.y,zone.z];
+  const clear = [zone.x,zone.y,zone.z-5];
+  const start = rescue.position();
+  assert.ok(start.x > zone.x+12);
+  assert.ok(start.y > zone.y);
+  assert.equal(rescue.advance(2,center),false);
+  assert.ok(rescue.position().x < start.x);
+  assert.equal(rescue.advance(30,center),false);
+  assert.equal(rescue.waiting,true);
+  assert.equal(rescue.blocks(center),false);
+  assert.ok(rescue.position().y > zone.y);
+  assert.equal(rescue.advance(1,clear),false);
+  assert.equal(rescue.blocks(center),true);
+  assert.equal(rescue.blocks(clear),false);
+  assert.equal(rescue.advance(2,clear),true);
+  assert.deepEqual(rescue.position(),zone);
+  assert.equal(rescue.advance(60,clear),false);
+  assert.equal(rescue.landed,true);
+  assert.equal(rescue.canBoard(clear),false);
+});
+
+test('boarding requires touchdown and a side door on the upper deck', () => {
+  const {rescue, zone, lower} = createCruiseShip(5, {});
+  const {x,y,z} = zone;
+  const side = [x,y,z+2];
+  assert.equal(rescue.canBoard(side),false);
+  rescue.advance(8,side);
+  assert.ok(rescue.canBoard(side));
+  assert.ok(rescue.canBoard([x,y,z-2]));
+  assert.equal(rescue.canBoard([x,lower,z+2]),false);
+  assert.equal(rescue.canBoard([x+4,y,z]),false);
+  assert.equal(rescue.canBoard([x,y,z]),false);
+});
