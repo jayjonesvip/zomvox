@@ -144,6 +144,7 @@ function infectedWalk(kind,cycle,motion,seed,forward=1,lateral=0,terrain=null) {
 // their own ankle pitch so the sole stays flat during ground contact.
 function infectedLeg(box,side,walk,cloth,near,mid,look) {
   const crew = look?.outfit === 'crew';
+  const tux = look?.outfit === 'tux';
   const hipX = side*.15+walk.shift, hipY = .565+walk.rise;
   const foot = walk.step(side);
   const ankle = .09+foot.lift;
@@ -154,7 +155,7 @@ function infectedLeg(box,side,walk,cloth,near,mid,look) {
     // Keep the cheaper distant silhouette clear of the floor when tilted.
     const pitch = Math.atan2(-dz,dy);
     const reach = length + (.09-.145*Math.abs(Math.sin(pitch)))/Math.cos(pitch);
-    box(kneeX,hipY-reach,0,.255,reach+.04,.29,crew ? 16 : look?.skin ?? 99,pitch,hipY,0);
+    box(kneeX,hipY-reach,0,.255,reach+.04,.29,tux ? 57 : crew ? 16 : look?.skin ?? 99,pitch,hipY,0);
     if (look && look.outfit !== 'swimsuit')
       box(kneeX,hipY-.23,0,.29,.26,.32,look.shorts,pitch,hipY,0);
     return;
@@ -168,9 +169,9 @@ function infectedLeg(box,side,walk,cloth,near,mid,look) {
   const upper = Math.hypot(hipY-ky,kz), lower = Math.hypot(ky-ankle,kz-dz);
   const shinX = (kneeX+foot.x)*.5;
   box((hipX+kneeX)*.5,hipY-upper-.03,0,.255,upper+.078,.268,look ? (look.outfit === 'swimsuit' ? look.skin : look.shorts) : 99,thigh,hipY,0);
-  if (look && look.outfit !== 'swimsuit')
+  if (look && !tux && look.outfit !== 'swimsuit')
     box((hipX+kneeX)*.5,hipY-upper,0,.27,.047,.28,16,thigh,hipY,0);
-  box(shinX,ky-lower+.01,kz,.228,lower+.028,.213,crew ? 16 : look?.skin ?? 99,shin,ky,kz);
+  box(shinX,ky-lower+.01,kz,.228,lower+.028,.213,tux ? 57 : crew ? 16 : look?.skin ?? 99,shin,ky,kz);
   if (near && !look) box(shinX,ky-.105,kz-.108,.19,.105,.036,side===1?98:cloth,shin,ky,kz);
   box(foot.x,foot.lift,dz-.046,.27,.16,.39,27,foot.pitch,ankle,dz);
 }
@@ -185,6 +186,7 @@ function drawInfected(part, pose) {
   const near = distance < 9, mid = distance < 22;
   const look = pose.look;
   const crew = look?.outfit === 'crew';
+  const tux = look?.outfit === 'tux';
   const cloth = look ? look.top : brute ? 98 : grey ? 99 : runner ? 101 : toxic ? 47 : seed < .34 ? 96 : seed < .69 ? 97 : 100;
   const trim = brute ? 13 : grey ? 35 : runner ? 43 : toxic ? 23 : 103;
   const dark = 99, hair = look?.hair ?? 102;
@@ -209,7 +211,7 @@ function drawInfected(part, pose) {
     const pitch = (side < 0 ? left : right) + side*.16*attack - side*walk.arm*(pose.armSwing ?? 1) + balance;
     const armX = side * shoulders;
     const width = brute ? .29 : .214;
-    box(armX,.71,-.02,width,.50,width,look ? skin : cloth,pitch,1.18,-.02);
+    box(armX,.71,-.02,width,.50,width,look && !tux ? skin : cloth,pitch,1.18,-.02);
     if (crew || look?.outfit === 'aloha') {
       box(armX,.91,-.02,width+.035,.31,width+.035,cloth,pitch,1.18,-.02);
       if (mid) box(armX,.91,-.02,width+.04,.05,width+.04,16,pitch,1.18,-.02);
@@ -219,7 +221,7 @@ function drawInfected(part, pose) {
     }
     const y = 1.18 - .47*Math.cos(pitch), z = -.02 - .47*Math.sin(pitch);
     const forearm = pitch+bend;
-    box(armX,y-.42,z,width*.91,.45,width*.91,skin,forearm,y,z);
+    box(armX,y-.42,z,width*.91,.45,width*.91,tux ? 57 : skin,forearm,y,z);
     if (near) {
       box(armX,y-.28,z,width,.105,width,side > 0 ? 103 : skin+.28,forearm,y,z);
       box(armX-side*width*.49,y-.43,z-.02,.078,.13,.095,skin+.08,forearm,y,z);
@@ -232,7 +234,7 @@ function drawInfected(part, pose) {
   }
   if (look) {
     const suit = look.outfit === 'swimsuit';
-    const shirt = crew || look.outfit === 'aloha';
+    const shirt = tux || crew || look.outfit === 'aloha';
     box(0,.49,0,.68,.82,.47,skin);
     box(0,.45,0,.7,.18,.49,suit ? cloth : look.shorts);
     if (look.outfit !== 'trunks') {
@@ -244,7 +246,17 @@ function drawInfected(part, pose) {
           box(side*.3,.64,0,.07,.39,.51,16);
         }
       }
-      if (crew && mid) {
+      if (tux) {
+        box(0,1.05,-.256,.3,.25,.04,16);
+        box(0,.91,-.256,.16,.15,.04,16);
+        for (const s of sides) {
+          box(s*.087,1.17,-.29,.132,.09,.055,39);
+          box(s*.19,1.06,-.27,.09,.24,.05,99);
+        }
+        box(0,1.18,-.31,.075,.07,.05,39);
+        box(.245,1.04,-.266,.12,.05,.05,16);
+        if (mid) for (const y of [.72,.84,.96]) box(0,y,-.285,.037,.037,.04,13);
+      } else if (crew && mid) {
         for (const side of sides) {
           box(side*.27,1.29,0,.17,.05,.4,57);
           box(side*.27,1.3,-.12,.08,.05,.05,13);
@@ -264,7 +276,7 @@ function drawInfected(part, pose) {
         box(0,.6,-.25,.03,.69,.025,57);
       }
     }
-    if (mid && !suit && !crew) box(0,.56,0,.71,.045,.505,16);
+    if (mid && !suit && !crew && !tux) box(0,.56,0,.71,.045,.505,16);
   } else {
     box(0,.5,0,.68,.81,.47,cloth);
     box(0,.49,0,.7,.116,.49,dark);

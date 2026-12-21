@@ -12,9 +12,11 @@ The game runs directly in the browser with WebGL. There is no build step, packag
 
 ## Cruise Ship
 
-Wake up unarmed and follow the lights up the stairs. Approach the drone crate once it lands and press **E**, click, or tap the fire button. The crate contains a blaster with unlimited reserve ammunition and a radio headset. Reload with **R** or let the empty magazine reload automatically.
+Wake up unarmed in a cabin on Deck 1. Select **Open door**, press **E**, or click to enter the hallway. An early helicopter pass wakes the infected. Follow the directional arrow to a stairwell, cross the landing on Deck 2 and take the second flight to the pool deck. The drone drops its crate by the landing pad. Press **E**, click, or tap fire near the crate to collect a blaster with unlimited reserve ammunition and a headset.
 
-Mission Command reads the manifest over the headset. Clear 50 infected passengers and six crew members in white uniforms across both decks. Two cabins stand open and empty. Each of the four red-locked cabins holds a passenger. Shoot anywhere on a locked door to break it open. Once the ship is clear, a rescue helicopter flies to the upper deck. Stay clear of the marked landing pad until touchdown. Approach either cabin door and press **E**, click, or tap **BOARD** to finish the mission. There are no extra drops, C4, or reinforcements. This standalone mission leaves island progression unchanged.
+The manifest lists 50 passengers and six crew. The infected start in cabins, the Deck 1 engine room and the Deck 2 ballroom. They investigate the helicopter noise, wander the ship and pursue you. Ten passengers are trapped behind red locks. Shoot the doors open to clear their rooms. There are no other pickups or reinforcements.
+
+After all 56 are clear, return to the upper deck for rescue. Leave the marked pad clear until the helicopter lands, then approach either side door and press **E**, click, or tap **BOARD**. This standalone mission leaves island progression unchanged.
 
 ## Island skies and infected
 
@@ -249,7 +251,7 @@ Common tuning options live in `config.js` under `window.ZOMVOX_CONFIG`. Edit tha
 
 ```js
 window.ZOMVOX_CONFIG = {
-  buildVersion: '2026.12.20.4',
+  buildVersion: '2026.12.20.5',
   initialSeed: 729641,
 
   environment: {
