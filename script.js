@@ -330,7 +330,7 @@
     'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight',
     'Space', 'ShiftLeft', 'ShiftRight'
   ]);
-  const BUILD_VERSION = configString(CONFIG, 'buildVersion', '2026.12.20.2');
+  const BUILD_VERSION = configString(CONFIG, 'buildVersion', '2026.12.20.3');
   let lastFrame = performance.now();
   const cycleStartedAt = performance.now();
   let fpsAvg = 60;
@@ -607,7 +607,7 @@
   function showRadioComms(key, duration = 3.4) {
     if (ship && !ship.opened) return false;
     const lines = key === 'shipBrief'
-      ? 'Rescue here. Shoot the red-locked doors. Clear every passenger and return to the drop zone for pickup.'
+      ? `Rescue here. The manifest lists ${ship.passengers.length} passengers and ${ship.crew.length} crew. Shoot the red locks. Clear the ship and return for pickup.`
       : COMMS_CONFIG[key];
     if (!radioComms || !radioCommsText) return false;
     const extractionCall = extractionCalls[key];
@@ -4157,7 +4157,7 @@
     if (passenger) {
       variant.scale = p.look.height;
       variant.bodyType = p.look.skin;
-      variant.speed /= p.look.width;
+      variant.speed = 1.7 / p.look.width;
     }
     const dx = player.pos[0] - p.x, dz = player.pos[2] - p.z;
     const spawnDepth = passenger ? 0 : 1.95 * variant.scale;
@@ -4474,7 +4474,7 @@
       if (ship) {
         if (e.passenger.cabin?.locked) continue;
         // Passengers stir locally until only a few are left.
-        const range = ship.opened ? (enemies.length <= 5 ? 70 : 14) : 5;
+        const range = ship.opened ? (enemies.length <= 5 ? 70 : 8) : 4;
         if (dist > range && e.hp === e.maxHp) continue;
       }
       const targetFace = Math.atan2(dx, -dz);
@@ -6338,7 +6338,7 @@ function currentWaterIsDangerous() {
       ensureChunks(true);
       mapEnemyTerrain();
       rebuildMeshes();
-      for (const passenger of ship.passengers) spawnEnemy(false, passenger);
+      for (const passenger of ship.occupants) spawnEnemy(false, passenger);
       return;
     }
     inland = IslandShape.create(activeQuickBiome, currentSeed, WORLD_MIN, WORLD_MAX, ISLAND_WIDTH, runwayEastWest());
@@ -6436,7 +6436,7 @@ function currentWaterIsDangerous() {
     mission.phase = PHASE_ZOMBIE_THREAT;
     setWeaponUnlocked(true);
     sound('confirm');
-    showRadioComms('shipBrief', 6);
+    showRadioComms('shipBrief', 8);
     pulseObjectiveHud();
   }
 
@@ -6449,15 +6449,15 @@ function currentWaterIsDangerous() {
     regularPerks = { ...activePerks };
     resetActivePerks();
     mission.quickBiome = 'forest';
-    mission.quickGoal = ship.passengers.length;
+    mission.quickGoal = ship.occupants.length;
     generateWorld(20261220);
     enterGameFromMenu();
     showToast('You wake in your cabin. A drone is heading for the upper deck.');
   }
 
   function finishCruise(rescued) {
-    const result = rescued ? 'Rescued · All passengers cleared' :
-      'Lost at sea · ' + player.kills + ' of ' + ship.passengers.length + ' cleared';
+    const result = rescued ? 'Rescued · Ship cleared' :
+      'Lost at sea · ' + player.kills + ' of ' + ship.occupants.length + ' cleared';
     sound(rescued ? 'objectiveClear' : 'wave');
     for (const enemy of enemies) stopEnemySounds(enemy);
     enemies = [];

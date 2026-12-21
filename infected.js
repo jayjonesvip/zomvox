@@ -143,6 +143,7 @@ function infectedWalk(kind,cycle,motion,seed,forward=1,lateral=0,terrain=null) {
 // Two hinged leg segments meet at a forward-facing knee. Boots have
 // their own ankle pitch so the sole stays flat during ground contact.
 function infectedLeg(box,side,walk,cloth,near,mid,look) {
+  const crew = look?.outfit === 'crew';
   const hipX = side*.15+walk.shift, hipY = .565+walk.rise;
   const foot = walk.step(side);
   const ankle = .09+foot.lift;
@@ -153,7 +154,7 @@ function infectedLeg(box,side,walk,cloth,near,mid,look) {
     // Keep the cheaper distant silhouette clear of the floor when tilted.
     const pitch = Math.atan2(-dz,dy);
     const reach = length + (.09-.145*Math.abs(Math.sin(pitch)))/Math.cos(pitch);
-    box(kneeX,hipY-reach,0,.255,reach+.04,.29,look?.skin ?? 99,pitch,hipY,0);
+    box(kneeX,hipY-reach,0,.255,reach+.04,.29,crew ? 16 : look?.skin ?? 99,pitch,hipY,0);
     if (look && look.outfit !== 'swimsuit')
       box(kneeX,hipY-.23,0,.29,.26,.32,look.shorts,pitch,hipY,0);
     return;
@@ -169,7 +170,7 @@ function infectedLeg(box,side,walk,cloth,near,mid,look) {
   box((hipX+kneeX)*.5,hipY-upper-.03,0,.255,upper+.078,.268,look ? (look.outfit === 'swimsuit' ? look.skin : look.shorts) : 99,thigh,hipY,0);
   if (look && look.outfit !== 'swimsuit')
     box((hipX+kneeX)*.5,hipY-upper,0,.27,.047,.28,16,thigh,hipY,0);
-  box(shinX,ky-lower+.01,kz,.228,lower+.028,.213,look?.skin ?? 99,shin,ky,kz);
+  box(shinX,ky-lower+.01,kz,.228,lower+.028,.213,crew ? 16 : look?.skin ?? 99,shin,ky,kz);
   if (near && !look) box(shinX,ky-.105,kz-.108,.19,.105,.036,side===1?98:cloth,shin,ky,kz);
   box(foot.x,foot.lift,dz-.046,.27,.16,.39,27,foot.pitch,ankle,dz);
 }
@@ -183,6 +184,7 @@ function drawInfected(part, pose) {
   const toxic = kind === 'spitter';
   const near = distance < 9, mid = distance < 22;
   const look = pose.look;
+  const crew = look?.outfit === 'crew';
   const cloth = look ? look.top : brute ? 98 : grey ? 99 : runner ? 101 : toxic ? 47 : seed < .34 ? 96 : seed < .69 ? 97 : 100;
   const trim = brute ? 13 : grey ? 35 : runner ? 43 : toxic ? 23 : 103;
   const dark = 99, hair = look?.hair ?? 102;
@@ -208,7 +210,7 @@ function drawInfected(part, pose) {
     const armX = side * shoulders;
     const width = brute ? .29 : .214;
     box(armX,.71,-.02,width,.50,width,look ? skin : cloth,pitch,1.18,-.02);
-    if (look?.outfit === 'aloha') {
+    if (crew || look?.outfit === 'aloha') {
       box(armX,.91,-.02,width+.035,.31,width+.035,cloth,pitch,1.18,-.02);
       if (mid) box(armX,.91,-.02,width+.04,.05,width+.04,16,pitch,1.18,-.02);
     }
@@ -230,7 +232,7 @@ function drawInfected(part, pose) {
   }
   if (look) {
     const suit = look.outfit === 'swimsuit';
-    const shirt = look.outfit === 'aloha';
+    const shirt = crew || look.outfit === 'aloha';
     box(0,.49,0,.68,.82,.47,skin);
     box(0,.45,0,.7,.18,.49,suit ? cloth : look.shorts);
     if (look.outfit !== 'trunks') {
@@ -242,7 +244,15 @@ function drawInfected(part, pose) {
           box(side*.3,.64,0,.07,.39,.51,16);
         }
       }
-      if (shirt && mid) {
+      if (crew && mid) {
+        for (const side of sides) {
+          box(side*.27,1.29,0,.17,.05,.4,57);
+          box(side*.27,1.3,-.12,.08,.05,.05,13);
+        }
+        box(0,.92,-.26,.075,.36,.045,57);
+        box(.18,1.06,-.26,.13,.05,.04,13);
+        box(0,.56,0,.72,.075,.52,57);
+      } else if (shirt && mid) {
         // Hibiscus print on both panels and the back.
         for (const face of sides) {
           for (const [x,y] of [[-.21,.76],[.13,.87],[-.14,1.09],[.22,1.17]]) {
@@ -254,7 +264,7 @@ function drawInfected(part, pose) {
         box(0,.6,-.25,.03,.69,.025,57);
       }
     }
-    if (mid && !suit) box(0,.56,0,.71,.045,.505,16);
+    if (mid && !suit && !crew) box(0,.56,0,.71,.045,.505,16);
   } else {
     box(0,.5,0,.68,.81,.47,cloth);
     box(0,.49,0,.7,.116,.49,dark);
@@ -315,7 +325,13 @@ function drawInfected(part, pose) {
     }
   }
 
-  if (look && seed < .34) {
+  if (crew) {
+    // White peaked cap with a navy band, visor and brass badge.
+    head(0,1.87,0,.85,.12,.73,57);
+    head(0,1.96,0,.93,.15,.79,16);
+    head(0,1.86,-.43,.8,.06,.24,57);
+    if (mid) head(0,1.91,-.4,.12,.13,.04,13);
+  } else if (look && seed < .34) {
     head(0,1.89,.03,.86,.15,.75,hair);
     head(0,1.4,.34,.84,.56,.14,hair);
     for (const side of sides) head(side*.4,1.45,.04,.11,.5,.5,hair);

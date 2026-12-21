@@ -11,22 +11,32 @@ function createCruiseShip(water, B) {
       cabins.push({ x:side*5, z, locked: z !== (side < 0 ? -29 : -17) });
     }
   }
+  const aboard = ([x,z]) => ({x:x+.5, y:deck(z), z:z+.5});
+  const crew = [[-4,-23],[9,-6],[-9,9],[3,14],[-4,24],[4,29]].map(aboard);
   const passengers = [
     [-3,-16], [6,-12], [-9,-7],
     [10,1], [-10,4], [8,13], [-7,15], [2,18], [-3,20],
-    [9,22], [-10,23], [1,30], [-2,33]
-  ].map(([x,z]) => ({x:x+.5, y:deck(z), z:z+.5}));
+    [9,22], [-10,23], [1,30], [-2,33],
+    [-10,-12], [-7,-11], [10,-11], [8,-9], [-6,-7], [7,-5],
+    [-10,-2], [-7,1], [8,0], [10,5],
+    [-10,13], [-4,16], [0,16], [6,15], [10,16],
+    [-10,20], [-6,19], [-1,19], [4,20], [6,21], [10,19],
+    [-8,25], [-6,23], [-1,23], [2,25], [5,23], [8,26],
+    [-6,28], [-3,27], [0,28], [6,28], [-4,31], [2,32]
+  ].map(aboard);
 
   for (const cabin of cabins) {
     if (cabin.locked) passengers.push({x:Math.sign(cabin.x)*8+.5, y:lower, z:cabin.z+1, cabin});
   }
   // Match the rendered height and build to the projectile hitbox.
-  passengers.forEach((p,i) => {
+  const occupants = passengers.concat(crew);
+  occupants.forEach((p,i) => {
+    const uniform = i >= passengers.length;
     p.look = {
-      outfit: ['aloha','tank','swimsuit','trunks'][i%4],
+      outfit: uniform ? 'crew' : ['aloha','tank','swimsuit','trunks'][i%4],
       skin: 128 + (i*3)%5,
-      top: [133,134,135,136,137,138,139][i%7],
-      shorts: [57,135,134,137,133,138][i%6],
+      top: uniform ? 16 : [133,134,135,136,137,138,139][i%7],
+      shorts: uniform ? 16 : [57,135,134,137,133,138][i%6],
       hair: [102,4,99,122,35][(i*2)%5],
       height: [.91,1.08,1,.86,1.16,1.03,.97][(i*3)%7],
       width: [.88,1.14,.94,1.03,1.19][(i*2)%5]
@@ -121,7 +131,7 @@ function createCruiseShip(water, B) {
     }
   }
 
-  const state = { cabins, breach, contains, build, trim, passengers, zone, lower, elapsed:0, opened:false, ready:false,
+  const state = { cabins, breach, contains, build, trim, passengers, crew, occupants, zone, lower, elapsed:0, opened:false, ready:false,
     tick(dt,pos) {
       if (pos[2]>=-9 || state.elapsed) state.elapsed += dt;
       state.ready = !state.opened && state.elapsed>=2.4 && Math.hypot(pos[0]-zone.x,pos[1]-upper,pos[2]-zone.z)<2.6;

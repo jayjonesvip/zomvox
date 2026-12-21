@@ -38,8 +38,16 @@ test('both decks and all passengers are reachable from the cabin', () => {
       if (Math.abs(floors.get(next.join()) - floors.get(key)) <= 1) seen.add(next.join());
     }
   }
-  assert.equal(ship.passengers.length, 17);
-  for (const {x,y,z} of [ship.zone, ...ship.passengers]) {
+  assert.equal(ship.passengers.length, 50);
+  assert.equal(ship.crew.length, 6);
+  assert.equal(ship.occupants.length, 56);
+  assert.equal(new Set(ship.occupants.map(p => [p.x,p.z].join())).size,56);
+  for (const {look} of ship.crew) {
+    assert.equal(look.outfit,'crew');
+    assert.equal(look.top,16);
+    assert.equal(look.shorts,16);
+  }
+  for (const {x,y,z} of [ship.zone, ...ship.occupants]) {
     const key = [Math.floor(x),Math.floor(z)].join();
     assert.ok(seen.has(key), key);
     assert.equal(floors.get(key), y);

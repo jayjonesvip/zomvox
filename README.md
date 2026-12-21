@@ -14,7 +14,7 @@ The game runs directly in the browser with WebGL. There is no build step, packag
 
 Wake up unarmed and follow the lights up the stairs. Approach the drone crate once it lands and press **E**, click, or tap the fire button. The crate contains a blaster with unlimited reserve ammunition and a radio headset. Reload with **R** or let the empty magazine reload automatically.
 
-Clear all 17 infected passengers across both decks. Two cabins stand open and empty. Each of the four red-locked cabins holds a passenger. Shoot anywhere on a locked door to break it open, then hold the marked drop zone once the ship is clear. There are no extra drops, C4, or reinforcements. This standalone mission leaves island progression unchanged.
+Mission Command reads the manifest over the headset. Clear 50 infected passengers and six crew members in white uniforms across both decks. Two cabins stand open and empty. Each of the four red-locked cabins holds a passenger. Shoot anywhere on a locked door to break it open, then hold the marked drop zone once the ship is clear. There are no extra drops, C4, or reinforcements. This standalone mission leaves island progression unchanged.
 
 ## Island skies and infected
 
@@ -249,7 +249,7 @@ Common tuning options live in `config.js` under `window.ZOMVOX_CONFIG`. Edit tha
 
 ```js
 window.ZOMVOX_CONFIG = {
-  buildVersion: '2026.12.20.2',
+  buildVersion: '2026.12.20.3',
   initialSeed: 729641,
 
   environment: {
