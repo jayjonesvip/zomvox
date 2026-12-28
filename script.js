@@ -106,7 +106,6 @@
   const stickBase = $('stickBase');
   const stickKnob = $('stickKnob');
   const touchShoot = $('touchShoot');
-  const openCabin = $('openCabin');
   const touchC4 = $('touchC4');
   const splash = $('splash');
   const splashStatus = $('splashStatus');
@@ -163,7 +162,6 @@
     fog: configBoolean(ENV_CONFIG, 'fog', true)
   };
 
-  let ship = null;
   const BLOCK = {
     GRASS: 1,
     DIRT: 2,
@@ -331,7 +329,7 @@
     'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight',
     'Space', 'ShiftLeft', 'ShiftRight'
   ]);
-  const BUILD_VERSION = configString(CONFIG, 'buildVersion', '2026.12.20.5');
+  const BUILD_VERSION = configString(CONFIG, 'buildVersion', '2026.12.15.9');
   let lastFrame = performance.now();
   const cycleStartedAt = performance.now();
   let fpsAvg = 60;
@@ -510,12 +508,11 @@
   const tongue = $('operatorTongue'), teeth = $('operatorTeeth');
   const brows = $('operatorBrows'), lamp = $('operatorLamp');
   const extractionCalls = {
-    shipInbound: 'return', shipLanded: 'hold',
     extraction: 'return', extractionExit: 'return', extractionRevive: 'return',
     extractionHold: 'hold', extractionFinal: 'hold'
   };
   const priorities = {
-    shipBrief: 5, death: 6, huntComplete: 6, bitten: 4, lowHealth: 4,
+    death: 6, huntComplete: 6, bitten: 4, lowHealth: 4,
     uav: 3, uavRear: 3, uavPair: 3, uavGroup: 3, dropIn: 3, dropReturn: 3,
     lastOne: 2, postRevival: 2, recovered: 2, ammoCache: 2
   };
@@ -607,12 +604,7 @@
   }
 
   function showRadioComms(key, duration = 3.4) {
-    if (ship && !ship.opened) return false;
-    const lines = key === 'shipInbound' ? 'Ship clear. Rescue helicopter inbound. Keep the upper deck landing pad clear.'
-      : key === 'shipLanded' ? 'We’re down on the upper deck. Board through either side door.'
-      : key === 'shipBrief'
-      ? `Rescue here. The manifest lists ${ship.passengers.length} passengers and ${ship.crew.length} crew. Shoot the red locks. Clear the ship. We’ll send a helicopter.`
-      : COMMS_CONFIG[key];
+    const lines = COMMS_CONFIG[key];
     if (!radioComms || !radioCommsText) return false;
     const extractionCall = extractionCalls[key];
     const dropCall = key === 'dropIn' || key === 'dropReturn';
@@ -749,7 +741,7 @@
   function updateStreakHud(dt = 0) {
     if (!streakHud || !streakText || !streakFill) return;
     if (streakHudFlashTimer > 0) streakHudFlashTimer = Math.max(0, streakHudFlashTimer - dt);
-    const active = !ship && gunUnlocked() && mission.phase === PHASE_ZOMBIE_THREAT && !mission.completed && !deathState.active;
+    const active = gunUnlocked() && mission.phase === PHASE_ZOMBIE_THREAT && !mission.completed && !deathState.active;
     streakHud.hidden = !active;
     if (!active) return;
     const rawStep = player.lifeKills % STREAK_REWARD_KILLS;
@@ -787,7 +779,7 @@
   function analyticsContext(extra = {}) {
     return {
       hunt_number: analyticsState.huntStarts,
-      hunt_mode: ship ? 'cruise' : dailyDay === null ? 'frontier' : 'daily',
+      hunt_mode: dailyDay === null ? 'frontier' : 'daily',
       hunt_phase: mission.phase === PHASE_EXFIL ? 'extraction' : 'hunt',
       island: currentLocationLabel(),
       biome: currentBiome(),
@@ -1394,19 +1386,13 @@
   }
 
   function currentLocationLabel() {
-    if (!ship) return currentBiomeLabel() + ' Island';
-    const [,y,z]=player.pos;
-    if (y>=ship.upper-1) return 'Pool deck';
-    if (y<ship.middle && z< -42) return 'Engine room';
-    if (y>=ship.middle && z>42) return 'Ballroom';
-    return y>=ship.middle ? 'Deck 2' : 'Deck 1';
+    return currentBiomeLabel() + ' Island';
   }
 
   function updateStartButtonLabel() {
     const label = play ? play.querySelector('span') : null;
-    if (label) label.textContent = desktopPaused ? (ship ? 'Resume Cruise' : 'Resume Hunt') : 'Start Hunt';
+    if (label) label.textContent = desktopPaused ? 'Resume Hunt' : 'Start Hunt';
     $('dailyHunt').hidden = desktopPaused;
-    $('cruiseStart').hidden = desktopPaused;
     huntUI.menu();
   }
 
@@ -1476,8 +1462,6 @@
   let dailyDay = null;
   let regularPerks = null;
   let attempt = null;
-
-  const menuTagline = $('menuMessage').textContent;
   let report = null;
   let chain = null;
   // On reload, bank the last completed report unless the player already chose to continue.
@@ -2291,21 +2275,6 @@
       return vec3(1.,.12,.12);
     }
     vec3 baseColor(float t, vec3 n){
-      // Cruise passengers use shaded skin and fabric, separate from pickup glow.
-      if(t > 127.5){
-        if(t < 128.5) return vec3(.38,.21,.15);
-        if(t < 129.5) return vec3(.59,.35,.24);
-        if(t < 130.5) return vec3(.80,.52,.37);
-        if(t < 131.5) return vec3(.94,.69,.54);
-        if(t < 132.5) return vec3(.99,.81,.69);
-        if(t < 133.5) return vec3(.95,.19,.21);
-        if(t < 134.5) return vec3(.04,.68,.75);
-        if(t < 135.5) return vec3(.13,.33,.84);
-        if(t < 136.5) return vec3(.94,.52,.08);
-        if(t < 137.5) return vec3(.67,.24,.65);
-        if(t < 138.5) return vec3(.95,.91,.76);
-        return vec3(.92,.29,.51);
-      }
       if(t > 123.5) return pickupAccent(t);
       if(t > 109.5) return rvFinish(t,n,vUv);
       if(t > 105.5) return drumFinish(t,n,vUv);
@@ -2635,7 +2604,7 @@
       color += vec3(.082,.034,.011) * dusk * max(n.y,0.);
       if(vType > 95.5 && vType < 102.5) color *= .81 + .23*vUv.y;
       if(abs(vType - 104.) < .5) color = vec3(1.,.77,.38);
-      if(vType > 123.5 && vType < 127.5){
+      if(vType > 123.5){
         color = pickupAccent(vType) * (.98 + .08*sin(uTime*3.2));
       } else if(vType > 109.5){
         color *= .91;
@@ -3410,10 +3379,6 @@
     const ck = chunkKey(cx, cz);
     if (loadedChunks.has(ck)) return;
     loadedChunks.add(ck);
-    if (ship) {
-      plantsByChunk.set(ck, []);
-      return;
-    }
     const x0 = cx * CHUNK_SIZE, z0 = cz * CHUNK_SIZE;
     const biome = currentBiome();
     let hasLand = false;
@@ -3831,11 +3796,11 @@
     const biome = currentBiome();
     const rock = IslandTerrain.stone[biome] || BLOCK.STONE;
     const x0 = cx * CHUNK_SIZE, z0 = cz * CHUNK_SIZE;
-    const site = ship ? null : remnantSite(x0,z0,biome);
+    const site = remnantSite(x0,z0,biome);
     for (let x = x0; x < x0 + CHUNK_SIZE; x++) {
       for (let z = z0; z < z0 + CHUNK_SIZE; z++) {
         if (!inland(x, z)) continue;
-        if (!ship) IslandCoast.dress(detail, x, z, WATER_LEVEL, WORLD_MIN, WORLD_MAX,
+        IslandCoast.dress(detail, x, z, WATER_LEVEL, WORLD_MIN, WORLD_MAX,
           OCEAN_ENABLED && OCEAN_PADDING > 0, biome, getBlock, BLOCK, seededHash, pushBox, inland);
         for (let y = 0; y <= MAX_Y + 26; y++) {
           const type = getBlock(x, y, z);
@@ -3898,7 +3863,6 @@
         IslandTerrain.buildTower(plan, opaque, detail, pushBox);
       }
     }
-    if (ship && cx === 0 && cz === 0) ship.trim(opaque, pushBox);
     disposeChunkMesh(ck);
     if (!opaque.length && !water.length && !detail.length) return;
     chunkMeshes.set(ck, {
@@ -3964,7 +3928,6 @@
   }
 
   function collidesAt(pos) {
-    if (ship?.rescue.blocks(pos)) return true;
     const minX = Math.floor(pos[0] - PLAYER_RADIUS), maxX = Math.floor(pos[0] + PLAYER_RADIUS);
     const minY = Math.floor(pos[1]), maxY = Math.floor(pos[1] + PLAYER_HEIGHT);
     const minZ = Math.floor(pos[2] - PLAYER_RADIUS), maxZ = Math.floor(pos[2] + PLAYER_RADIUS);
@@ -3982,14 +3945,13 @@
 
     const probeX = player.pos[0] + (axis === 0 ? dir * (PLAYER_RADIUS + 0.06) : 0);
     const probeZ = player.pos[2] + (axis === 2 ? dir * (PLAYER_RADIUS + 0.06) : 0);
-    const surfaceY = ship ? Math.floor(fromY+.01) : topSolidY(probeX, probeZ);
+    const surfaceY = topSolidY(probeX, probeZ);
     const rise = surfaceY + 1.001 - fromY;
 
     // Auto-step is for regular terrain only. Mission machines, trees, cactus,
     // and other props still behave like deliberate obstacles.
     if (rise <= 0.02 || rise > PLAYER_STEP_HEIGHT) return false;
-    const tread=getBlock(Math.floor(probeX),surfaceY,Math.floor(probeZ));
-    if (!isAutoStepSurface(tread) && !(ship && tread===BLOCK.WOOD)) return false;
+    if (!isAutoStepSurface(getBlock(Math.floor(probeX), surfaceY, Math.floor(probeZ)))) return false;
 
     const stepped = player.pos.slice();
     stepped[1] = surfaceY + 1.001;
@@ -4144,7 +4106,7 @@
   }
 
   function enemyVariantStats(x, z) {
-    const roll = ship ? 0 : seededHash(x * 12.7 - 4, z * 8.4 + 6);
+    const roll = seededHash(x * 12.7 - 4, z * 8.4 + 6);
     if (roll < 0.62) {
       return { kind: 'normal', windup: .38, hp: 48, speed: 2.55, scale: 1, attackCooldown: .9, retreat: .34, bodyType: 10, limbType: 11, eyeType: 12 };
     }
@@ -4160,26 +4122,19 @@
     return { kind: 'grey', windup: .48, hp: 118, speed: 1.18, scale: 1, attackCooldown: 1.15, retreat: .38, bodyType: 35, limbType: 36, eyeType: 12 };
   }
 
-  function spawnEnemy(nearby = false, passenger = null) {
-    if (ship && !passenger) return;
-    const p = passenger || enemySpawnPoint(nearby);
+  function spawnEnemy(nearby = false) {
+    const p = enemySpawnPoint(nearby);
     if (!p) return;
     const variant = enemyVariantStats(p.x, p.z);
-    if (passenger) {
-      variant.scale = p.look.height;
-      variant.bodyType = p.look.skin;
-      variant.speed = 1.7 / p.look.width;
-    }
     const dx = player.pos[0] - p.x, dz = player.pos[2] - p.z;
-    const spawnDepth = passenger ? 0 : 1.95 * variant.scale;
+    const spawnDepth = 1.95 * variant.scale;
     enemies.push({
-      passenger,
       x: p.x,
       y: p.y - spawnDepth,
       z: p.z,
       spawnY: p.y - spawnDepth,
       targetY: p.y,
-      emerge: passenger ? 1 : 0,
+      emerge: 0,
       hp: variant.hp,
       maxHp: variant.hp,
       speed: variant.speed,
@@ -4412,7 +4367,7 @@
   }
 
   function canPlayZombieMoan() {
-    return (ship ? ship.awake : gunUnlocked()) && !mission.completed && !deathState.active && !worldRebuildState.active && !isMenuOpen();
+    return gunUnlocked() && !mission.completed && !deathState.active && !worldRebuildState.active && !isMenuOpen();
   }
 
   function updateZombieMoans(dt) {
@@ -4428,7 +4383,6 @@
     for (const e of enemies) {
       if (e.dead || e.hp <= 0 || (e.emerge || 0) < 1) continue;
       const dist = Math.hypot(e.x - player.pos[0], e.z - player.pos[2]);
-      if (ship && (ship.clock<e.passenger.wake || Math.abs(e.y-player.pos[1])>4)) continue;
       if (dist <= ZOMBIE_MOAN_RADIUS) nearby.push({ enemy: e, dist });
     }
     if (!nearby.length) return;
@@ -4457,13 +4411,13 @@
   }
 
   function updateEnemies(dt) {
-    if ((!ship && !gunUnlocked()) || mission.completed || deathState.active) return;
-    if (!ship) updatePursuitMap();
+    if (!gunUnlocked() || mission.completed || deathState.active) return;
+    updatePursuitMap();
     updateBile(dt);
     if (deathState.active) return;
     nextSpawnTimer -= dt;
     const enemyCap = ENEMY_CAP + hordeLevel * HORDE_CAP_BONUS;
-    if (!ship && nextSpawnTimer <= 0 && enemies.length < enemyCap) {
+    if (nextSpawnTimer <= 0 && enemies.length < enemyCap) {
       const defending = mission.phase === PHASE_EXFIL && inLandingZone();
       spawnEnemy(defending);
       const pressure = Math.min(1.8, hordeLevel * .18);
@@ -4483,29 +4437,29 @@
       }
       const dx = player.pos[0] - e.x, dz = player.pos[2] - e.z;
       const dist = Math.hypot(dx, dz) || 1;
-      let moved=false;
-      if ((ship || dist<70) && !e.windup) {
-        const oldX=e.x, oldZ=e.z;
-        moved=ship ? ship.move(e,dt,enemies.length) : moveEnemyToward(e,dx,dz,dist,dt,e.retreat>0);
+      const targetFace = Math.atan2(dx, -dz);
+      e.face = lerpAngle(e.face ?? targetFace, targetFace, Math.min(1, dt * 9));
+      let moved = false;
+      if (dist < 70 && !e.windup) {
+        const backingOff = e.retreat > 0;
+        const oldX = e.x, oldZ = e.z;
+        moved = moveEnemyToward(e, dx, dz, dist, dt, backingOff);
         if (moved) {
           const sx=e.x-oldX, sz=e.z-oldZ;
           advanceInfectedWalk(e,sx,sz,dt);
-          if (!ship) {
-            const from=floorHeights[pathIndex(oldX,oldZ)], to=floorHeights[pathIndex(e.x,e.z)];
-            const look=.10/Math.max(dt,.001);
-            const ahead=floorHeights[pathIndex(e.x+sx*look,e.z+sz*look)];
-            advanceInfectedStep(e,dt,from,to,ahead===to+1);
-          }
-          if (ship && !e.chasing) e.face=lerpAngle(e.face,Math.atan2(sx,-sz),Math.min(1,dt*9));
+          const from=floorHeights[pathIndex(oldX,oldZ)], to=floorHeights[pathIndex(e.x,e.z)];
+          // Briefly gather for the climb along the direction actually traveled.
+          const look=.10/Math.max(dt,.001);
+          const ahead=floorHeights[pathIndex(e.x+sx*look,e.z+sz*look)];
+          advanceInfectedStep(e,dt,from,to,ahead===to+1);
         }
       }
-      if (!ship || e.chasing || !moved) e.face=lerpAngle(e.face,Math.atan2(dx,-dz),Math.min(1,dt*9));
       if (!moved && e.terrainStep) advanceInfectedStep(e,dt,0,0,false);
       const moveTarget = moved ? 1 : 0;
       e.moveBlend = (e.moveBlend || 0) + (moveTarget - (e.moveBlend || 0)) * Math.min(1, dt * (moved ? 9 : 5));
       e.retreat = Math.max(0, (e.retreat || 0) - dt);
       e.attack -= dt;
-      if (!ship || (ship.clock >= e.passenger.wake && !e.passenger.cabin?.locked)) updateEnemyAttack(e, dt);
+      updateEnemyAttack(e, dt);
       if (deathState.active) break;
     }
     enemies = enemies.filter(e => {
@@ -4580,10 +4534,6 @@
     return true;
   }
   function beginDeathSequence() {
-    if (ship) {
-      finishCruise(false);
-      return;
-    }
     if (deathState.active || worldRebuildState.active) return;
     clearMovementInput();
     deathState.active = true;
@@ -4843,7 +4793,7 @@
     const add = Math.max(0, Math.min(player.reserve, player.reloadTotal, player.magSize - player.mag));
     if (add > 0) {
       player.mag += add;
-      if (!ship) player.reserve -= add;
+      player.reserve -= add;
     }
     player.reloading = false;
     player.reloadTimer = 0;
@@ -4891,7 +4841,7 @@
     for (const e of enemies) {
       if (e.dead || e.hp <= 0) continue;
       const scale = (e.variant && e.variant.scale) || (e.big ? 1.18 : 1);
-      const sx = .58 * scale * (e.passenger?.look.width ?? 1);
+      const sx = .58 * scale;
       const top = e.y + 2.02 * scale;
       const headLine = e.y + 1.26 * scale;
       if (Math.abs(px - e.x) < sx && Math.abs(pz - e.z) < sx && py >= e.y && py <= top) return { enemy: e, head: py >= headLine };
@@ -4949,7 +4899,7 @@
       const closestY = eye[1] + dir[1] * along;
       const closestZ = eye[2] + dir[2] * along;
       const miss = Math.hypot(cx - closestX, cy - closestY, cz - closestZ);
-      if (miss > 0.64 * scale * (enemy.passenger?.look.width ?? 1)) continue;
+      if (miss > 0.64 * scale) continue;
       if (!best || along < best.dist) best = { enemy, dist: along };
     }
 
@@ -5020,7 +4970,7 @@
       kill_streak: streak,
       remaining: Math.max(0, currentInfectedGoal() - player.kills)
     });
-    const reward = !ship && FieldSupport.reward(streak);
+    const reward = FieldSupport.reward(streak);
     let rewarded = false;
     if (reward) {
       triggerStreakHudReward();
@@ -5029,16 +4979,14 @@
     lastKillTime = performance.now() / 1000;
     killComboCount = streak;
     maybeVoiceFewMore();
-    if (!ship) checkHordeLevel();
-    if (!ship && !rewarded) spawnEnemyDrop(enemy);
+    checkHordeLevel();
+    if (!rewarded) spawnEnemyDrop(enemy);
     return true;
   }
 
   function shoot() {
-    if (ship && mission.phase === PHASE_EXFIL) return boardHelicopter();
     if (deathState.active || extractionState.active || mission.huntDecisionActive) return;
     if (!gunUnlocked()) {
-      if (ship) return interactWithShip();
       popMessage('WEAPON UNAVAILABLE', 'small');
       return;
     }
@@ -5077,14 +5025,7 @@
         pulseHitMarker('hit');
       }
     } else if (hit.kind === 'surface') {
-      if (ship?.breach(hit.point, setBlock)) {
-        queueRebuild(Math.floor(hit.point[0]), Math.floor(hit.point[2]));
-        spawnParticles(...hit.point, 24, BLOCK.WOOD);
-        sound('block');
-        popMessage('CABIN OPEN', 'small');
-      } else {
-        spawnParticles(...hit.point, 5, hit.type);
-      }
+      spawnParticles(hit.point[0], hit.point[1], hit.point[2], 5, hit.type);
       sound('block');
     } else if (hit.kind === 'barrel') {
       detonateToxicBarrel(hit.barrel);
@@ -5492,17 +5433,9 @@
   }
 
   function updateShootButtonState() {
-    openCabin.hidden = !ship?.home.closed || !isGameLive();
     if (!touchShoot) return;
     const unlocked = gunUnlocked();
-    const ready = ship && mission.phase === PHASE_EXFIL ? ship.rescue.canBoard(player.pos)
-      : !mission.insertionActive && (unlocked || ship?.ready);
-    if (ship && mission.phase === PHASE_EXFIL) {
-      touchShoot.setAttribute('aria-label', 'Board helicopter');
-      touchShoot.textContent = 'BOARD';
-      document.body.classList.add('action-mode');
-    }
-    if (ship && !unlocked) touchShoot.setAttribute('aria-label', ship.home.closed ? 'Open door' : 'Open crate');
+    const ready = !mission.insertionActive && unlocked;
     touchShoot.classList.toggle('unavailable', !ready);
     touchShoot.setAttribute('aria-disabled', ready ? 'false' : 'true');
   }
@@ -5528,7 +5461,6 @@
       shoot();
       return;
     }
-    if (ship) return interactWithShip();
     showToast('Find the translucent yellow shutdown block at the source.');
   }
 
@@ -5595,24 +5527,10 @@
   }
 
   function holdingExtraction() {
-    if (ship) return ship.rescue.canBoard(player.pos);
     return mission.phase === PHASE_EXFIL && !deathState.active && (mission.completed || inLandingZone());
   }
 
-  function boardHelicopter() {
-    if (!isGameLive() || !ship?.rescue.canBoard(player.pos)) return;
-    completeQuickHunt();
-  }
-
   function updateUplink(dt) {
-    if (ship) {
-      if (ship.rescue.advance(dt,player.pos)) {
-        showRadioComms('shipLanded', 4);
-        sound('confirm');
-        pulseObjectiveHud();
-      }
-      return;
-    }
     if (mission.completed) return;
     emitExtractionFlare(dt);
     const inside = inLandingZone();
@@ -5661,20 +5579,10 @@
     const paused = !holding && mission.uplinkSeconds > 0;
     const time = secondsLeft() + 's';
     const distance = Math.round(Math.hypot(horizontalZoneDistance(), zone.y - player.pos[1])) + 'm';
-    const waypoint=ship ? ship.route(player.pos,zone) : zone;
-    const bearing = Math.atan2(waypoint.x - player.pos[0], waypoint.z - player.pos[2]);
+    const bearing = Math.atan2(zone.x - player.pos[0], zone.z - player.pos[2]);
     exfilHud.classList.toggle('holding', holding);
     exfilHud.classList.toggle('paused', paused);
     exfilArrow.style.transform = holding ? '' : 'rotate(' + (player.yaw - bearing) + 'rad)';
-    if (ship) {
-      const {waiting, landed} = ship.rescue;
-      exfilReadout.textContent = holding ? 'Board now' : landed ? 'Helicopter' : 'Inbound';
-      exfilHint.textContent = waiting ? 'Step off the pad' : holding ? (touchMode ? 'Tap BOARD' : 'E or click')
-        : landed ? 'Approach a side door' : 'Upper deck';
-      exfilValue.textContent = distance;
-      exfilFill.style.strokeDashoffset = landed ? 0 : 100;
-      return;
-    }
     const label = holding ? 'Hold zone' : paused ? 'Paused' : 'Extraction open';
     const value = holding || paused ? time : distance;
     let hint = holding ? 'Extracting' : paused ? 'Return to zone · ' + distance : 'Hold zone for ' + time;
@@ -5691,7 +5599,6 @@
     if (mission.completed) return;
     mission.completed = true;
     vibrate([35, 50, 65]);
-    if (ship) return finishCruise(true);
     finishAttempt(true, 'extracted');
     nextSpawnTimer = 999;
     clearRemainingMissionEnemies();
@@ -5717,12 +5624,6 @@
     trackGameEvent('extraction_available');
     mission.wasInside = false;
     clearTimeout(delayedRadioTimer);
-    if (ship) {
-      showRadioComms('shipInbound', 4.5);
-      sound('rescueHeli');
-      pulseObjectiveHud();
-      return;
-    }
     if (!inLandingZone()) {
       showRadioComms('extraction', 4.6);
       vibrate([30, 55, 30]);
@@ -5776,7 +5677,7 @@
       if (pickupBoost.textContent !== boostText) pickupBoost.textContent = boostText;
     }
     const mode = dailyDay === null ? 'Hunt' : 'Daily';
-    const text = ship ? shipObjective(count) : mission.completed ? 'Extraction complete' : mission.phase === PHASE_EXFIL
+    const text = mission.completed ? 'Extraction complete' : mission.phase === PHASE_EXFIL
       ? 'Extract at drop zone' : mode + ' · ' + count + ' remain';
     updateExfilHud();
     setKillHud(false, count);
@@ -5836,14 +5737,6 @@
     updateWeaponReload(dt);
     updateDropBriefing();
     updateMovement(dt);
-    if (ship) {
-      const awake=ship.awake;
-      ship.tick(dt,player.pos);
-      if (!awake && ship.awake) {
-        sound('rescueHeli');
-        showToast('Helicopter overhead! The infected are following the noise upstairs.');
-      }
-    }
     updateWaterHazard(dt);
     updateLowHealthFeedback(dt);
     updateEnemies(dt);
@@ -5864,7 +5757,7 @@
       bullets[i].classList.toggle('spent', i >= player.mag);
     }
     if (clipText) clipText.textContent = String(player.mag);
-    if (reserveText) reserveText.textContent = ship ? '∞' : String(player.reserve);
+    if (reserveText) reserveText.textContent = String(player.reserve);
     weaponPanel.classList.toggle('reloading', player.reloading);
   }
 
@@ -5881,8 +5774,6 @@
         const dz = enemy.z - player.pos[2];
         const range = Math.hypot(dx, dz);
         if (range >= distance || dx * forwardX + dz * forwardZ > range * .5) continue;
-        if (ship && (!ship.awake || ship.home.closed || enemy.passenger.cabin?.locked ||
-            ship.clock<enemy.passenger.wake || !enemyHasSight(enemy))) continue;
         distance = range;
         closest = enemy;
       }
@@ -5939,14 +5830,13 @@
       label = 'SECTOR SECURED';
     } else if (mission.phase === PHASE_EXFIL) {
       const holding = holdingExtraction();
-      label = ship ? (ship.rescue.landed ? 'HELICOPTER LANDED' : 'RESCUE INBOUND')
-        : holding ? 'EXTRACTING' : mission.uplinkSeconds > 0 ? 'UPLINK PAUSED' : 'EXTRACTION OPEN';
+      label = holding ? 'EXTRACTING' : mission.uplinkSeconds > 0 ? 'UPLINK PAUSED' : 'EXTRACTION OPEN';
       tone = holding ? 'holding' : 'beacon';
     } else if (mission.phase === PHASE_ZOMBIE_THREAT) {
       label = 'INFECTED CONTACT';
       tone = 'danger';
     } else if (mission.objectiveAcknowledged) {
-      label = ship ? 'UNARMED' : 'TOXIN ALERT';
+      label = 'TOXIN ALERT';
       tone = 'warn';
     }
     fieldStatusText.textContent = label;
@@ -6034,10 +5924,9 @@
     }
   }
 
-  function buildDynamicMesh(time,mvp) {
+  function buildDynamicMesh(time) {
     const arr = [];
     liveContacts.length = 0;
-    if (ship) ship.draw(arr, pushBox, pushBoxY, pushBoxJointY);
     drawCrates(arr, time);
     for (const orb of bileOrbs) {
       pushBox(arr, orb.x - .14, orb.y - .14, orb.z - .14, .28, .28, .28, 23);
@@ -6055,7 +5944,6 @@
       const scale = stats.scale;
       const terrain = infectedStepPose(e);
       const x = e.x, y = e.y + (terrain?.offset ?? 0), z = e.z;
-      if (ship && !Landscape.visible([x-2,y-.3,z-2,x+2,y+3,z+2],mvp)) continue;
       // Rotated block-monster silhouette: it turns as it moves, so the eye face points at you.
       const yaw = e.face ?? Math.atan2(player.pos[0] - e.x, -(player.pos[2] - e.z));
       const bodyType = stats.bodyType || 10;
@@ -6083,12 +5971,10 @@
       const elbowBend = .30 * (1 - reach) * (1 - attackReach);
       const dx = eye[0]-x, dz = eye[2]-z, c = Math.cos(yaw), s = Math.sin(yaw);
       const localEye = [dx*c+dz*s,eye[1]-y,dz*c-dx*s];
-      const breadth = scale * (e.passenger?.look.width ?? 1);
       const box = (bx, by, bz, w, h, d, material, pitch = 0, py = 0, pz = 0) =>
-        pushBoxJointY(arr, x, y, z, (bx-w/2)*breadth, by*scale, (bz-d/2)*scale,
-          w*breadth, h*scale, d*scale, py*scale, pz*scale, pitch, yaw, material, localEye);
+        pushBoxJointY(arr, x, y, z, (bx-w/2)*scale, by*scale, (bz-d/2)*scale,
+          w*scale, h*scale, d*scale, py*scale, pz*scale, pitch, yaw, material, localEye);
       drawInfected(box, {
-        look: e.passenger?.look,
         kind: stats.kind, skin: bodyType, eye: eyeType, seed: e.blinkSeed || 0,
         distance: playerDistance / scale, cycle: e.walkCycle, motion: moveBlend, terrain,
         forward: e.walkForward, lateral: e.walkSide,
@@ -6104,11 +5990,7 @@
       }
       appendPickup(arr, p, y, eye);
     }
-    if (ship && mission.phase === PHASE_EXFIL) {
-      ship.rescue.draw(arr,pushBox,pushBoxY,pushBoxJointY);
-      const heli = ship.rescue.position();
-      contact(liveContacts,heli.x,ship.zone.y,heli.z,3,1.6,.6/(1+heli.y-ship.zone.y));
-    } else if (mission.phase === PHASE_EXFIL) {
+    if (mission.phase === PHASE_EXFIL) {
       const { x, y, z } = mission.landingZone;
       // A holographic mast and rising signal bands stay visible above the horde.
       pushBox(arr, x - .55, y + .02, z - .55, 1.1, .18, 1.1, BLOCK.METAL);
@@ -6230,7 +6112,7 @@ function currentWaterIsDangerous() {
       if (range < 24 + CHUNK_SIZE*.71) shadows.add(chunk.contacts);
     }
 
-    buildDynamicMesh(time,mvp);
+    buildDynamicMesh(time);
     drawMesh(meshes.dynamic);
     if (mission.insertionActive && attempt && isGameLive()) {
       // Keep the fabric grain fixed in local space. Only the transform moves.
@@ -6285,7 +6167,7 @@ function currentWaterIsDangerous() {
     currentSeed = seed;
     report = null;
     // The menu also generates scenery. Only playable islands count.
-    attempt = !ship && activeQuickGoal ? H.start(activeQuickBiome, activeQuickGoal, dailyDay) : null;
+    attempt = activeQuickGoal ? H.start(activeQuickBiome, activeQuickGoal, dailyDay) : null;
     mission.islandIndex = 0;
     world.fill(0);
     customMeshCells.fill(0);
@@ -6379,26 +6261,6 @@ function currentWaterIsDangerous() {
     setWeaponUnlocked(false);
     currentChunkX = 999999;
     currentChunkZ = 999999;
-    if (ship) {
-      inland = ship.contains;
-      ship.build(genSetBlock);
-      player.c4 = 0;
-      player.invuln = 0;
-      player.yaw = Math.PI/2;
-      player.pitch = 0;
-      player.vel = [0,0,0];
-      player.pos = ship.spawn.slice();
-      mission.landingZone = ship.zone;
-      mission.zoneMarkers = [];
-      mission.uplinkSeconds = extractionFlareTimer = 0;
-      mission.objectiveAcknowledged = true;
-      crates = [];
-      crateTiles.clear();
-      ensureChunks(true);
-      rebuildMeshes();
-      for (const passenger of ship.occupants) spawnEnemy(false, passenger);
-      return;
-    }
     inland = IslandShape.create(activeQuickBiome, currentSeed, WORLD_MIN, WORLD_MAX, ISLAND_WIDTH, runwayEastWest());
     // Center landmark and starting chunks.
     player.pos = [0.5, 18, 0.5];
@@ -6456,101 +6318,6 @@ function currentWaterIsDangerous() {
     requestPointerLockAfterUi();
   }
 
-  function shipBearing(target) {
-    const bearing = Math.atan2(target.x-player.pos[0], target.z-player.pos[2]);
-    return '↑↗→↘↓↙←↖'[Math.round((player.yaw-bearing)*4/Math.PI) & 7];
-  }
-
-  function shipObjective(count) {
-    if (mission.phase === PHASE_EXFIL) {
-      if (ship.rescue.waiting) return 'Step off the landing pad';
-      if (!ship.rescue.landed) return 'Helicopter inbound · Upper deck';
-      if (ship.rescue.canBoard(player.pos)) return touchMode ? 'Tap BOARD' : 'E / Click · Board helicopter';
-      return 'Board helicopter · Side doors';
-    }
-    if (ship.home.closed) return touchMode ? 'Tap Open door' : 'E / Click · Open door';
-    if (ship.opened) {
-      let nearest = Infinity, target;
-      for (const e of enemies) {
-        if (e.dead) continue;
-        const door=e.passenger.cabin;
-        const goal=door?.locked ? ship.cell(Math.sign(door.x),door.y,door.z+1) : ship.cell(e.x,e.y,e.z);
-        const distance=goal && ship.trail?.[goal.index];
-        if (distance>=0 && distance<nearest) {
-          nearest=distance;
-          target=e;
-        }
-      }
-      if (target?.passenger.cabin?.locked) {
-        const door = target.passenger.cabin;
-        const point=nearest<=2 ? {x:door.x+.5,z:door.z+1} :
-          ship.route(player.pos,{x:Math.sign(door.x),y:door.y,z:door.z+1});
-        return count + ' left · Red lock ' + shipBearing(point) + ' ' + nearest + ' m';
-      }
-      if (target && nearest > 12) {
-        return count + ' remain · ' + shipBearing(ship.route(player.pos,target)) + ' ' + Math.round(nearest) + ' m';
-      }
-      return 'Clear the ship · ' + count + ' remain';
-    }
-    if (!ship.elapsed) {
-      const action=player.pos[1]>=ship.upper-1 ? 'Find the drone' : 'Stairs to pool deck';
-      return action + ' ' + shipBearing(ship.route(player.pos,ship.zone));
-    }
-    if (ship.elapsed < 2.4) return 'Upper deck · Drone inbound';
-    if (ship.ready) return touchMode ? 'Tap fire to open crate' : 'E / Click · Open crate';
-    return 'Drone crate · ' + shipBearing(ship.route(player.pos,ship.zone)) + ' ' + Math.ceil(horizontalZoneDistance()) + ' m';
-  }
-
-  function interactWithShip() {
-    if (!ship || !isGameLive()) return;
-    if (ship.openDoor(setBlock)) {
-      queueRebuild(ship.home.x,ship.home.z);
-      openCabin.hidden=true;
-      sound('confirm');
-      return;
-    }
-    if (!ship.ready || ship.opened) return;
-    ship.opened = true;
-    mission.phase = PHASE_ZOMBIE_THREAT;
-    setWeaponUnlocked(true);
-    sound('confirm');
-    showRadioComms('shipBrief', 8);
-    pulseObjectiveHud();
-  }
-
-  function startCruise() {
-    if (desktopPaused) return;
-    sound('confirm');
-    $('menuMessage').textContent = menuTagline;
-    ship = createCruiseShip(WATER_LEVEL, BLOCK);
-    document.body.classList.add('cruising');
-    regularPerks = { ...activePerks };
-    resetActivePerks();
-    mission.quickBiome = 'forest';
-    mission.quickGoal = ship.occupants.length;
-    generateWorld(20261220);
-    enterGameFromMenu();
-    showToast('You wake in your cabin. A drone is heading for the upper deck.');
-  }
-
-  function finishCruise(rescued) {
-    const result = rescued ? 'Rescued · Ship cleared' :
-      'Lost at sea · ' + player.kills + ' of ' + ship.occupants.length + ' cleared';
-    sound(rescued ? 'objectiveClear' : 'wave');
-    for (const enemy of enemies) stopEnemySounds(enemy);
-    enemies = [];
-    bileOrbs = [];
-    ship = null;
-    mission.phase = PHASE_DROP;
-    document.body.classList.remove('cruising', 'action-mode');
-    setWeaponUnlocked(false);
-    Object.assign(activePerks, regularPerks);
-    regularPerks = null;
-    renderFieldPerks();
-    $('menuMessage').textContent = result;
-    returnToMainMenu(result);
-  }
-
   function startHunt() {
     if (desktopPaused) {
       sound('confirm');
@@ -6560,7 +6327,6 @@ function currentWaterIsDangerous() {
       return;
     }
     sound('confirm');
-    $('menuMessage').textContent = menuTagline;
     const next = chooseNextHunt();
     trackHuntStarted(next, 'menu');
     document.body.classList.add('quick-mode');
@@ -6570,7 +6336,7 @@ function currentWaterIsDangerous() {
 
   function canPauseToMenu() {
     return !touchMode &&
-      (ship || gunUnlocked()) &&
+      gunUnlocked() &&
       menu.style.display === 'none' &&
       !deathState.active &&
       !worldRebuildState.active &&
@@ -6647,8 +6413,6 @@ function currentWaterIsDangerous() {
       if (canRequestGameplayPointerLock() && document.pointerLockElement !== canvas) requestPointerLockSafe();
     }, 80);
   }
-  openCabin.addEventListener('click',interactWithShip);
-  $('cruiseStart').addEventListener('click', startCruise);
   play.addEventListener('click', startHunt);
   $('dailyHunt').addEventListener('click', () => {
     if (desktopPaused) return;
@@ -6754,10 +6518,6 @@ function currentWaterIsDangerous() {
     if (HELD_GAMEPLAY_KEYS.has(e.code)) {
       keys[e.code] = true;
       e.preventDefault();
-    }
-    if (e.code === 'KeyE' && !e.repeat) {
-      if (ship && mission.phase === PHASE_EXFIL) boardHelicopter();
-      else interactWithShip();
     }
     if (e.code === 'KeyR' && !e.repeat) startReload();
     if (e.code === 'KeyC' && !e.repeat) placeC4();

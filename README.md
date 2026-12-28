@@ -10,14 +10,6 @@
 
 The game runs directly in the browser with WebGL. There is no build step, package install, bundler, backend, or asset pipeline required.
 
-## Cruise Ship
-
-Wake up unarmed in a cabin on Deck 1. Select **Open door**, press **E**, or click to enter the hallway. An early helicopter pass wakes the infected. Follow the directional arrow to a stairwell, cross the landing on Deck 2 and take the second flight to the pool deck. The drone drops its crate by the landing pad. Press **E**, click, or tap fire near the crate to collect a blaster with unlimited reserve ammunition and a headset.
-
-The manifest lists 50 passengers and six crew. The infected start in cabins, the Deck 1 engine room and the Deck 2 ballroom. They investigate the helicopter noise, wander the ship and pursue you. Ten passengers are trapped behind red locks. Shoot the doors open to clear their rooms. There are no other pickups or reinforcements.
-
-After all 56 are clear, return to the upper deck for rescue. Leave the marked pad clear until the helicopter lands, then approach either side door and press **E**, click, or tap **BOARD**. This standalone mission leaves island progression unchanged.
-
 ## Island skies and infected
 
 The sky uses a single procedural cloud texture and each island's own palette. Weather changes the cloud cover and sunlight. Tundra has an aurora after dark. The original world cells and day cycle are preserved.
@@ -251,7 +243,7 @@ Common tuning options live in `config.js` under `window.ZOMVOX_CONFIG`. Edit tha
 
 ```js
 window.ZOMVOX_CONFIG = {
-  buildVersion: '2026.12.20.5',
+  buildVersion: '2026.12.15.9',
   initialSeed: 729641,
 
   environment: {
@@ -435,7 +427,6 @@ Mission Command uses an animated voxel portrait, text and the briefing sound. Th
 |-- skins.css
 |-- progression.js
 |-- record-art.js
-|-- cruise.js
 |-- hunts.js
 |-- hunt-ui.js
 |-- hunts.css
