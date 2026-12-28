@@ -1,0 +1,62 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const draw = require('../infected.js');
+const model = require('../shambler.js');
+
+function render(distance, seed, overrides={}) {
+  const parts = [];
+  draw((...args)=>parts.push(args), Object.freeze({
+    kind:'normal', seed, distance, skin:10, eye:12, time:1,
+    motion:1, cycle:.37, left:.8, right:.93, bend:.15, warning:0, attack:0,
+    ...overrides
+  }));
+  return parts;
+}
+
+test('the three Shambler shirts keep their texture across both distance transitions', () => {
+  const shirts = new Set();
+  for (const seed of [.19,.45,.81]) {
+    let shirt;
+    for (const distance of [2,8.99,9,21.99,22,35]) {
+      const parts = render(distance,seed);
+      const torso = parts.find(p=>p[4]>.7 && p[3]>.6);
+      assert.equal(torso[6],140);
+      shirt ??= torso[10];
+      assert.equal(torso[10],shirt);
+      for (const part of parts.filter(p=>p[6]===140)) {
+        const faces = model.uvSets[part[10]];
+        assert.equal(faces.length,6);
+        for (const uv of faces) {
+          assert.equal(uv.length,4);
+          assert.ok(uv.flat().every(v=>v>0 && v<1));
+        }
+      }
+    }
+    shirts.add(shirt);
+  }
+  assert.equal(shirts.size,3);
+});
+
+test('Shambler detail drops without moving eyes or boots or losing warnings', () => {
+  for (const cue of [{eye:12},{eye:9,warning:.7,winding:true},{eye:21}]) {
+    const close = render(8.99,.45,cue);
+    const mid = render(9,.45,cue);
+    const far = render(22,.45,cue);
+    assert.ok(close.length>mid.length && mid.length>far.length);
+    for (const parts of [close,mid,far]) {
+      assert.equal(parts.filter(p=>p[6]===cue.eye).length,2);
+      if (cue.eye===21) assert.ok(!parts.some(p=>p[6]===104));
+    }
+    const anchors = list=>list.filter(p=>p[6]===27 || p[6]===cue.eye)
+      .map(([x,y,z,,,,,angle,py,pz])=>[x,y,z,angle,py,pz]);
+    assert.deepEqual(anchors(close),anchors(mid));
+  }
+});
+
+test('other infected keep their own material sets', () => {
+  for (const kind of ['speedy','spitter','grey','brute']) {
+    for (const distance of [3,12,27]) {
+      assert.equal(render(distance,.45,{kind}).some(p=>p[6]===140),false);
+    }
+  }
+});

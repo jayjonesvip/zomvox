@@ -1,3 +1,5 @@
+const closeShambler = typeof module !== 'undefined' ? require('./shambler.js') : Shambler;
+
 // A cycle covers both steps. Stride is measured in unscaled model units.
 // Stance is the fraction of a cycle each boot spends on the ground.
 const infectedGaits = {
@@ -142,7 +144,7 @@ function infectedWalk(kind,cycle,motion,seed,forward=1,lateral=0,terrain=null) {
 
 // Two hinged leg segments meet at a forward-facing knee. Boots have
 // their own ankle pitch so the sole stays flat during ground contact.
-function infectedLeg(box,side,walk,cloth,near,mid) {
+function infectedLeg(box,side,walk,cloth,near,mid,attach=null) {
   const hipX = side*.15+walk.shift, hipY = .565+walk.rise;
   const foot = walk.step(side);
   const ankle = .09+foot.lift;
@@ -164,6 +166,13 @@ function infectedLeg(box,side,walk,cloth,near,mid) {
   const thigh = Math.atan2(-kz,hipY-ky), shin = Math.atan2(kz-dz,ky-ankle);
   const upper = Math.hypot(hipY-ky,kz), lower = Math.hypot(ky-ankle,kz-dz);
   const shinX = (kneeX+foot.x)*.5;
+  if (attach) {
+    const suffix=side<0?'R':'L';
+    attach('thigh'+suffix,(hipX+kneeX)*.5,hipY,0,thigh,upper/.27);
+    attach('shin'+suffix,shinX,ky,kz,shin,lower/.27);
+    attach('boot'+suffix,foot.x,ankle,dz,foot.pitch);
+    return;
+  }
   box((hipX+kneeX)*.5,hipY-upper-.03,0,.255,upper+.078,.268,99,thigh,hipY,0);
   box(shinX,ky-lower+.01,kz,.228,lower+.028,.213,99,shin,ky,kz);
   if (near) box(shinX,ky-.105,kz-.108,.19,.105,.036,side===1?98:cloth,shin,ky,kz);
@@ -191,15 +200,23 @@ function drawInfected(part, pose) {
   function box(x,y,z,w,h,d,material,pitch=0,py=y,pz=z) {
     const dy = walk.rise + (py-.55)*(c-1) - pz*s;
     const dz = (py-.55)*s + pz*(c-1);
-    part(x+walk.shift,y+dy,z+dz,w,h,d,material,pitch+walk.lean,py+dy,pz+dz);
+    const tile = kind === 'normal' ? closeShambler.distant(material,cloth) : -1;
+    part(x+walk.shift,y+dy,z+dz,w,h,d,tile<0 ? material : 140,pitch+walk.lean,py+dy,pz+dz,tile);
+  }
+
+  function armPitch(side) {
+    // Give attack cues priority over the balancing gesture.
+    const balance = pose.terrain
+      ? pose.terrain.raise*(side===pose.terrain.lead ? .78 : 1)*(1-warning)*(1-attack) : 0;
+    return (side < 0 ? left : right) + side*.16*attack - side*walk.arm*(pose.armSwing ?? 1) + balance;
+  }
+  if (kind === 'normal' && mid) {
+    return closeShambler.draw(part,pose,walk,cloth,infectedLeg,armPitch);
   }
 
   for (const side of sides) {
     infectedLeg(part,side,walk,cloth,near,mid);
-    // Give attack cues priority over the balancing gesture.
-    const balance = pose.terrain
-      ? pose.terrain.raise*(side===pose.terrain.lead ? .78 : 1)*(1-warning)*(1-attack) : 0;
-    const pitch = (side < 0 ? left : right) + side*.16*attack - side*walk.arm*(pose.armSwing ?? 1) + balance;
+    const pitch = armPitch(side);
     const armX = side * shoulders;
     const width = brute ? .29 : .214;
     box(armX,.71,-.02,width,.50,width,cloth,pitch,1.18,-.02);
