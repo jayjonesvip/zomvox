@@ -329,7 +329,7 @@
     'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight',
     'Space', 'ShiftLeft', 'ShiftRight'
   ]);
-  const BUILD_VERSION = configString(CONFIG, 'buildVersion', '2026.12.20.6');
+  const BUILD_VERSION = configString(CONFIG, 'buildVersion', '2026.12.20.7');
   let lastFrame = performance.now();
   const cycleStartedAt = performance.now();
   let fpsAvg = 60;
@@ -3016,15 +3016,17 @@
     return true;
   }
 
-  function isToxicBarrelSpotClear(x, z) {
-    if (!inland(x, z)) return false;
-    if (Math.hypot(x - player.pos[0], z - player.pos[2]) < 9) return false;
-    if (currentBiome() === 'dustfield' && dustfieldProtectedAt(x, z, 4)) return false;
-    generateChunk(chunkCoord(x), chunkCoord(z));
-    const y = pickupAirY(x, z);
-    if (y <= WATER_LEVEL + 1) return false;
-    if (blocksMovement(getBlock(x, y, z)) || blocksMovement(getBlock(x, y + 1, z))) return false;
-    return true;
+  function toxicBarrelGroundY(x, z) {
+    if (!inland(x, z)) return null;
+    if (Math.hypot(x - player.pos[0], z - player.pos[2]) < 9) return null;
+    if (currentBiome() === 'dustfield' && dustfieldProtectedAt(x, z, 4)) return null;
+    // The mapped floor can sit on a trunk, cactus arm or snowy pine crown.
+    // Reject that column and let the seeded search try the next one.
+    const y = floorHeights[pathIndex(x, z)];
+    if (y <= WATER_LEVEL + 1 || y !== terrainHeight(x, z) + 1) return null;
+    if (customMeshCells[blockIndex(x, y - 1, z)] || !isAutoStepSurface(getBlock(x, y - 1, z))) return null;
+    if (getBlock(x, y, z) || getBlock(x, y + 1, z)) return null;
+    return y;
   }
 
   // Walk dry paths in order of walking distance. Both loot and revives need a
@@ -3160,11 +3162,11 @@
         const sz = currentSeed * .021 - i * 27.9 + attempt * 7.3;
         const x = Math.floor(WORLD_MIN + 5 + seededHash(sx, sz) * span);
         const z = Math.floor(WORLD_MIN + 5 + seededHash(sz + 19.4, sx - 11.2) * span);
-        if (!isToxicBarrelSpotClear(x, z)) continue;
-        const y = pickupAirY(x, z) + .02;
+        const groundY = toxicBarrelGroundY(x, z);
+        if (groundY === null) continue;
         barrels.push({
           x: x + .5,
-          y,
+          y: groundY + .02,
           z: z + .5,
           live: true,
           vent: seededHash(x * 3.4 + i, z * 2.1 - i) * .12,
