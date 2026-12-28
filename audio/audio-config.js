@@ -37,7 +37,7 @@
     wave: '',
     confirm: '',
     briefing: '',
-    zombieMoan: 'zombieMoan.mp3',
+    zombieMoan: 'infected-voices.mp3',
     ambientMenu: 'ambientMenu.mp3',
     ambientForest: 'ambientForest.mp3',
     ambientDunes: 'ambientDunes.mp3',

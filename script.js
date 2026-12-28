@@ -329,7 +329,7 @@
     'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight',
     'Space', 'ShiftLeft', 'ShiftRight'
   ]);
-  const BUILD_VERSION = configString(CONFIG, 'buildVersion', '2026.12.20.8');
+  const BUILD_VERSION = configString(CONFIG, 'buildVersion', '2026.12.20.9');
   let lastFrame = performance.now();
   const cycleStartedAt = performance.now();
   let fpsAvg = 60;
@@ -4403,14 +4403,6 @@
     return ZOMBIE_MOAN_INTERVAL_MIN + Math.random() * (ZOMBIE_MOAN_INTERVAL_MAX - ZOMBIE_MOAN_INTERVAL_MIN);
   }
 
-  function zombieMoanPlaybackRate(enemy) {
-    const kind = enemy.variant?.kind || 'normal';
-    if (kind === 'speedy') return 1.25;
-    if (kind === 'grey') return -0.75;
-    if (kind === 'brute') return 0.75;
-    return 1;
-  }
-
   function enemyAttackRange(enemy, stats) {
     if (stats.attackRange) return stats.attackRange;
     if (enemy.big) return 1.82;
@@ -4516,14 +4508,15 @@
     nearby.slice(0, ZOMBIE_MOAN_MAX_VOICES).forEach(({ enemy, dist }, index) => {
       const closeness = 1 - dist / ZOMBIE_MOAN_RADIUS;
       const volume = Math.max(0.12, Math.min(0.74, 0.18 + closeness * 0.56));
-      const stats = enemy.variant;
-      const rate = zombieMoanPlaybackRate(enemy);
 
       // Stagger nearby voices so a small pack sounds layered instead of clipped.
       setTimeout(() => {
-        if (!enemy.dead && enemy.hp > 0 && canPlayZombieMoan()) {
+        if (!enemy.dead && enemy.hp > 0 && canPlayZombieMoan() && enemies.includes(enemy)) {
           stopSoundHandle(enemy.moanHandle);
-          const handle = sound('zombieMoan', volume, rate, { variant: stats.kind });
+          // Project onto the camera's right axis at playback, after the stagger.
+          const dx = enemy.x - player.pos[0], dz = enemy.z - player.pos[2];
+          const pan = .65 * (dz * Math.sin(player.yaw) - dx * Math.cos(player.yaw)) / Math.max(1, Math.hypot(dx, dz));
+          const handle = sound('zombieMoan', volume, 1, { variant: enemy.variant.kind, pan });
           enemy.moanHandle = handle && typeof handle.stop === 'function' ? handle : null;
           if (enemy.moanHandle) {
             // Keep the mouth open for the actual sound handle duration, so

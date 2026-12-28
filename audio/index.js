@@ -143,8 +143,6 @@
         voice = arpVoice([180, 330, 480], level, { spacing: 0.085, peak: 0.25, decay: 0.11, endScale: 0.88, type: 'sawtooth' });
         bus = 'ui'; routeOptions = {};
         break;
-      case 'zombieMoan':
-        return zombieMoanVoice(level, playbackRate, options);
       case 'birds':
         voice = ambientOneShot(ctx, bank, local, 'birds', { level }); bus = 'ambience'; break;
       case 'frogs': voice = frogVoice(level); bus = 'ambience'; break;
@@ -240,7 +238,11 @@
 
     setEnabled(value) {
       sfxEnabled = !!value;
-      if (!sfxEnabled) activeCommand?.stop();
+      if (!sfxEnabled) {
+        activeCommand?.stop();
+        for (const handle of zombieMoanHandles) handle.stop();
+        zombieMoanHandles.length = 0;
+      }
     },
 
     setAmbientEnabled(value) {
@@ -284,6 +286,10 @@
 
     play(name, gainValue = 1, playbackRate = 1, options = {}) {
       if (!sfxEnabled) return null;
+      // Select a single infected take before generic file playback.
+      if (name === 'zombieMoan') {
+        return zombieMoanVoice(gainValue * optionVolumeScale(options), playbackRate, options);
+      }
       if (name === 'land') {
         const now = performance.now();
         if (now - lastLandAt < 120) return null;

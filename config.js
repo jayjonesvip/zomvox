@@ -17,7 +17,7 @@ window.ZOMVOX_CONFIG = {
     Bump this when you make visible changes so you can tell the browser
     loaded the newest version.
   */
-  buildVersion: '2026.12.20.8',
+  buildVersion: '2026.12.20.9',
 
   /*
     Seed used for deterministic world generation.
@@ -555,7 +555,7 @@ window.ZOMVOX_CONFIG = {
       confirm: '',
       briefing: 'briefing.mp3',
       commandRadio: 'command-voice.mp3',
-      zombieMoan: 'zombieMoan.mp3',
+      zombieMoan: 'infected-voices.mp3',
       ambientMenu: 'ambientMenu.mp3',
       ambientForest: 'ambientForest.mp3',
       ambientDunes: 'ambientDunes.mp3',

@@ -151,8 +151,25 @@ const BARKS = {
     voiced: 0.48, tremolo: 7.2, tremoloDepth: 0.12, wanderCents: 66,
     growl: 0.28, formantJitter: 0.06, presenceDb: 1.5, throatDb: 4,
     lowpass: 4100, release: 0.14, innerRelease: 0.07, loopNoise: true, syl: [
-      { v: 'ah', d: 0.84, a: 0.92, p: 1.12, g: 0.05 },
-      { v: 'ehr', d: 1.0, a: 0.66, p: 0.76, g: 0 },
+      { v: 'ah', d: .28, a: .92, p: 1.12, on: 'p', g: .15 },
+      { v: 'ehr', d: .34, a: .81, p: .91, on: 'p', g: 0 },
+    ],
+  },
+  zombieSpitter: {
+    f0: 1, drive: 1.06, breath: 1.55, breathFreq: 3250, breathQ: .72,
+    voiced: .42, tremolo: 22, tremoloDepth: .52, growl: .66, loopNoise: true,
+    syl: [
+      { v: 'u', d: .32, a: .9, p: .74, g: .02 },
+      { v: 'o', d: .20, a: .94, p: 1.24, g: .05 },
+      { v: 'i', d: .48, a: .65, p: .78, on: 'f', g: 0 },
+    ],
+  },
+  zombieGrey: {
+    f0: .92, drive: 1.2, breath: 1.4, breathFreq: 1580, breathQ: 1.2,
+    voiced: .29, tremolo: 13, tremoloDepth: .85, highpass: 320, loopNoise: true,
+    syl: [
+      { v: 'ehr', d: .73, a: .87, p: .84, on: 'n', g: .07 },
+      { v: 'e', d: .4, a: .71, p: 1.23, g: 0 },
     ],
   },
   /* short affirmative, for squad chatter */
