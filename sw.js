@@ -1,11 +1,11 @@
-const CACHE_NAME = 'zomvox-pwa-2026-12-20-7';
+const CACHE_NAME = 'zomvox-pwa-2026-12-20-8';
 
 const APP_SHELL = [
   './',
   './index.html',
   './styles.css?v=2026.12.20.6',
   './hud-theme.css?v=2026.12.20.6',
-  './config.js?v=2026.12.20.7',
+  './config.js?v=2026.12.20.8',
   './sound.js',
   './audio/audio-config.js',
   './audio/dsp.js',
@@ -26,7 +26,7 @@ const APP_SHELL = [
   './hunts.css?v=2026.12.20.6',
   './progression.js?v=2026.12.20.6',
   './record-art.js?v=2026.12.20.6',
-  './hunts.js?v=2026.12.20.6',
+  './hunts.js?v=2026.12.20.8',
   './hunt-ui.js?v=2026.12.20.6',
   './weather.js?v=2026.12.20.6',
   './terminal.js?v=2026.12.20.6',
@@ -43,7 +43,7 @@ const APP_SHELL = [
   './sky.js?v=2026.12.20.6',
   './infected.js?v=2026.12.20.6',
   './field-support.js?v=2026.12.20.6',
-  './script.js?v=2026.12.20.7',
+  './script.js?v=2026.12.20.8',
   './manifest.webmanifest',
   './assets/favicon.ico',
   './assets/favicon-16.png',
