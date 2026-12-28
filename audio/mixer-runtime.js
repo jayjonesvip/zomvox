@@ -281,7 +281,15 @@
     if (audioLoadPromises.has(name)) return audioLoadPromises.get(name);
     const promise = fetch(fileCueUrl(fileName), { cache: 'force-cache' })
       .then(r => { if (!r.ok) throw new Error(r.status + ' ' + r.statusText); return r.arrayBuffer(); })
-      .then(data => ctx.decodeAudioData(data))
+      .then(data => {
+        // Keep the four-minute mono dialogue bank at its native 16 kHz
+        // instead of holding a device-rate copy for the entire hunt.
+        if (name === 'commandRadio' && window.OfflineAudioContext) {
+          const decoder = new OfflineAudioContext(1, 1, 16000);
+          return decoder.decodeAudioData(data);
+        }
+        return ctx.decodeAudioData(data);
+      })
       .then(buffer => { audioBuffers.set(name, buffer); return { name, fileName, ok: true }; })
       .catch(err => {
         audioBuffers.set(name, null);

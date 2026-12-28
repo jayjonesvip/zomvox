@@ -172,13 +172,44 @@
   }
 
   let activeCommand = null;
+  // Direct file previews and custom captions may have no bundled recording.
+  // Only use an installed English voice, never send game text to a service.
+  function speakLocalCommand(score) {
+    const synth = window.speechSynthesis;
+    const voice = synth?.getVoices().find(v => v.localService && /^en[-_]/i.test(v.lang));
+    if (!voice || synth.speaking || synth.pending) return null;
+    const line = new SpeechSynthesisUtterance(score.text.replace(/(\d+)s\b/g, '$1 seconds').replace(/UAV/g, 'U A V'));
+    line.voice = voice;
+    line.volume = .64;
+    line.pitch = .88;
+    line.rate = 1.16;
+    const start = performance.now();
+    const handle = {
+      elapsed: () => (performance.now()-start)/1000,
+      stop() {
+        if (activeCommand !== handle) return;
+        activeCommand = null;
+        synth.cancel();
+      }
+    };
+    line.onend = line.onerror = () => {
+      if (activeCommand === handle) activeCommand = null;
+    };
+    activeCommand = handle;
+    synth.speak(line);
+    return handle;
+  }
+
   function playCommand(score) {
     activeCommand?.stop();
-    if (!sfxEnabled || !score.beats.length) return null;
+    if (!sfxEnabled) return null;
+    const recording = audioBuffers.get('commandRadio');
+    if (!recording || !score.parts.length) return speakLocalCommand(score);
     const ctx = getAudio();
     if (!ctx) return null;
     const source = ctx.createBufferSource();
-    source.buffer = CommandRadio.render(ctx, score, audioBuffers.get('commandRadio'));
+    source.buffer = CommandRadio.render(ctx, score, recording);
+    source.playbackRate.value = score.rate;
     const start = ctx.currentTime + .01;
     const route = routeVoice({ node: source, end: start + score.duration }, 'voice', { routeGain: .64 });
     const handle = {

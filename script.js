@@ -329,7 +329,7 @@
     'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight',
     'Space', 'ShiftLeft', 'ShiftRight'
   ]);
-  const BUILD_VERSION = configString(CONFIG, 'buildVersion', '2026.12.15.9');
+  const BUILD_VERSION = configString(CONFIG, 'buildVersion', '2026.12.20.6');
   let lastFrame = performance.now();
   const cycleStartedAt = performance.now();
   let fpsAvg = 60;
@@ -656,8 +656,8 @@
     return true;
   }
 
-  function hideRadioComms() {
-    stopTransmission();
+  function hideRadioComms({ finishVoice = false } = {}) {
+    if (!finishVoice) stopTransmission();
     radioPriority = quietUntil = 0;
     clearTimeout(delayedRadioTimer);
     if (!radioComms) return;
@@ -1844,7 +1844,8 @@
     mission.huntDecisionShown = true;
     const won = report.result.won;
     showRadioDecisionPrompt(won ? 'Extracted' : 'Signal lost', '', '', 0);
-    hideRadioComms();
+    // Let the sign-off finish over the report without delaying the buttons.
+    hideRadioComms({ finishVoice: won });
     report.hint = H.almostUnlocked(career, report.result.biome);
     huntUI.result(report);
     trackReport('hunt_report');
@@ -5613,7 +5614,7 @@
       active_perks: activePerkNames().length
     });
     sound('objectiveClear');
-    showRadioComms('huntComplete', .85);
+    showRadioComms('huntComplete', 1.7);
     beginHuntCompleteDecision();
   }
 

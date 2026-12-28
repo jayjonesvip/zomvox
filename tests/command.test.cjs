@@ -7,14 +7,7 @@ const sandbox = { window: {} };
 vm.runInNewContext(fs.readFileSync(require.resolve('../config.js'),'utf8'), sandbox);
 const { comms } = sandbox.window.ZOMVOX_CONFIG;
 
-// Count what the operator actually says, including "eight seconds" and "U A V".
-const counts = {
-  dropIn:[11,10,12,12], dropReturn:[11,11,12,12], extraction:[16,15,13], extractionHold:[8,8,8], extractionExit:[11,9,10],
-  extractionRevive:[18,15,16], extractionFinal:[8,8,7], huntComplete:[7,5,4,3], bitten:[10,8,9,8],
-  recovered:[6,8,8,7], death:[11,8,9], postRevival:[8,7,6,8], fewMore:[5,4,6,8], lastOne:[6,6,5,6],
-  lowHealth:[7,6,7], longRange:[2,5,5,6,8], ammoCache:[6,8,7], c4Combo:[5,5,6], uav:[11,11,9],
-  uavRear:[9,7,9], uavPair:[9,7,9], uavGroup:[9,8,9], brute:[6,3,6], surrounded:[7,5,7]
-};
+const clips = require('../audio/command-clips.js');
 function caption(line, biome='Forest', goal=25) {
   return line.replace('{biome}',biome).replace('{zombieTotal}',goal).replace('{extractionSeconds}',8);
 }
@@ -27,7 +20,7 @@ test('each cue shuffles independently without repeats, including after reload', 
   };
   const source = fs.readFileSync(require.resolve('../audio/command.js'),'utf8');
   const reload = vm.runInNewContext(source+'\nCommandRadio.createRotation', {
-    window:{localStorage:storage}
+    window:{localStorage:storage}, CommandClips:clips
   });
   for (const [key,lines] of Object.entries(comms)) {
     assert.ok(lines.length >= 3,key);
@@ -61,72 +54,68 @@ test('rotation works without storage and accepts single or disabled lines', () =
   }
 });
 
-test('each Mission Command variant has one audible beat and mouth opening per syllable', () => {
-  assert.deepEqual(Object.keys(comms).sort(),Object.keys(counts).sort());
+function checkTiming(text, seconds, expectedParts) {
+  const score = radio.plan(text,seconds);
+  assert.equal(score.parts.length,expectedParts,text);
+  assert.ok(score.duration <= seconds && score.rate <= 1.06,text);
+  assert.equal(radio.opening(score,-.01),0);
+  assert.equal(radio.opening(score,score.duration+.01),0);
+  for (const part of score.parts) {
+    assert.match(part.mouth,/^[0-9]+$/);
+    assert.match(part.mouth,/[5-9]/);
+    assert.equal(part.mouth.length,Math.ceil(part.length/20));
+    for (let i=0; i<part.mouth.length; i++) {
+      const t = (part.start + i*20 + .5)/(1000*score.rate);
+      assert.equal(radio.opening(score,t),Number(part.mouth[i]),text);
+    }
+  }
+}
+
+test('all of the standard calls have a matching, complete recorded take', () => {
+  const limits = {dropReturn:2.84, huntComplete:1.7, lastOne:2.3, extractionRevive:3.8,
+    extraction:4.6, extractionHold:2.6, extractionExit:3.2, extractionFinal:2.6,
+    brute:2.5, surrounded:2.5, bitten:4.4, recovered:4.2, death:6.4,
+    postRevival:4.2, lowHealth:4.2, ammoCache:3.8, c4Combo:3.8};
   for (const [key,lines] of Object.entries(comms)) {
-    const captions = [lines].flat();
-    assert.equal(captions.length,counts[key].length);
-    captions.forEach((line,i) => {
-      const limit = {dropIn:2.32, dropReturn:2.84, huntComplete:.85, lastOne:2.3,
-        extractionRevive:3.8, extraction:4.6, extractionHold:2.6, extractionExit:3.2,
-        extractionFinal:2.6, brute:2.5, surrounded:2.5, bitten:4.4, recovered:4.2, death:6.4,
-        postRevival:4.2, lowHealth:4.2, ammoCache:3.8, c4Combo:3.8}[key] || 3;
-      const score = radio.plan(caption(line),limit);
-      assert.equal(score.beats.length,counts[key][i],line);
-      assert.ok(score.duration <= limit);
-      for (let ms=0; ms<33; ms+=3) {
-        let previous = 0, openings = 0;
-        for (let t=ms/1000; t<score.duration; t+=1/30) {
-          const gap = radio.opening(score,t);
-          if (gap && !previous) openings++;
-          previous = gap;
-        }
-        assert.equal(openings,counts[key][i],line);
-      }
-      assert.equal(radio.opening(score,score.duration),0);
-    });
+    if (key === 'dropIn') continue;
+    for (const line of lines) checkTiming(caption(line),limits[key] ?? 3,1);
   }
 });
 
-test('all island names and targets fit the airborne briefing', () => {
+test('every island and goal fits in the first half of the drop', () => {
   for (const key of require('../hunts.js').biomes) {
+    const biome = key[0].toUpperCase()+key.slice(1);
     for (let goal=20; goal<=30; goal++) {
-      const island = ['swamp','dunes'].includes(key) ? 1 : 2;
-      const number = goal===20 || goal===30 ? 2 : goal===27 ? 4 : 3;
-      // Reference counts use Forest (two beats) and twenty-five (three).
-      comms.dropIn.forEach((line,i) => {
-        assert.ok(line.includes('{biome}') && line.includes('{zombieTotal}'));
-        const score = radio.plan(caption(line,key,goal),2.32);
-        assert.equal(score.beats.length,counts.dropIn[i]-5+island+number,key+' '+goal);
-        assert.ok(score.duration <= 2.32);
-      });
+      for (const line of comms.dropIn) checkTiming(caption(line,biome,goal),2.32,2);
     }
   }
 });
 
-test('decoded and fallback audio both follow the same mouth clock and leave silent gaps', () => {
-  const wav = fs.readFileSync(require.resolve('../assets/command-radio.wav'));
-  const offset = wav.indexOf(Buffer.from('data'))+8;
-  const samples = Float32Array.from(new Int16Array(wav.buffer,wav.byteOffset+offset,(wav.length-offset)/2),v=>v/32768);
-  const bank = { sampleRate:wav.readUInt32LE(24), getChannelData:()=>samples };
-  const ctx = {createBuffer(channels,length,sampleRate){
+test('the two spoken sentences play in order with a silent gap and no adjacent lines', () => {
+  const text = caption(comms.dropIn[0]);
+  const score = radio.plan(text,2.32);
+  const [one,two] = score.parts;
+  const source = new Float32Array((two.offset+two.length+100)*16).fill(.9);
+  source.fill(.25,one.offset*16,(one.offset+one.length)*16);
+  source.fill(.5,two.offset*16,(two.offset+two.length)*16);
+  const bank = {sampleRate:16000,getChannelData:()=>source};
+  const ctx = { createBuffer(channels,length,rate) {
+    assert.equal(rate,16000);
     const data = new Float32Array(length);
-    return {sampleRate,getChannelData:()=>data};
+    return {getChannelData:()=>data};
   }};
-  for (const recording of [bank,null]) {
-    for (const line of Object.values(comms).flat()) {
-      const text = caption(line);
-      const score = radio.plan(text, comms.huntComplete.includes(text) ? .85 : 2.4);
-      const sound = radio.render(ctx,score,recording);
-      const data = sound.getChannelData(0);
-      assert.ok(data.every(Number.isFinite));
-      for (const beat of score.beats) {
-        const start = Math.round(beat.start*sound.sampleRate);
-        const end = start+Math.round(beat.duration*sound.sampleRate);
-        assert.ok(data.subarray(start,end).some(v=>Math.abs(v)>.04));
-        assert.equal(Math.abs(data[start]),0);
-        assert.equal(Math.abs(data[end-1]),0);
-      }
-    }
+  const pcm = radio.render(ctx,score,bank).getChannelData(0);
+  assert.ok(pcm.subarray(0,one.length*16).every(v=>v===.25));
+  assert.ok(pcm.subarray(one.length*16,two.start*16).every(v=>v===0));
+  assert.ok(pcm.subarray(two.start*16).every(v=>v===.5));
+  assert.equal(radio.opening(score,(one.length+10)/(1000*score.rate)),0);
+});
+
+test('unrecorded captions never play a partial or stale instruction', () => {
+  for (const text of ['New mission.', 'Forest below. Clear 99 infected.', 'Hold for 9s.']) {
+    const score = radio.plan(text,3);
+    assert.deepEqual(score.parts,[]);
+    assert.equal(score.text,text);
+    assert.equal(radio.opening(score,1),0);
   }
 });

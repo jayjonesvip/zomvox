@@ -60,7 +60,7 @@ ZomVox is listed on [IGDB](https://www.igdb.com/) and [DEAD.ARMY](https://dead.a
 - Player movement is clamped inside the generated world.
 - Targeted mesh rebuilding for world updates, pickups, C4, and enemy effects.
 - One-button Frontier Hunt loop with a shuffled cycle of all seven biomes and a random infected target from 20 to 30 kills.
-- Mission Command uses the low radio voice. Each situation cycles through its own shuffled lines before repeating. The game remembers that rotation on this device when local storage is available. Each syllable in the radio caption drives one sound and one mouth movement. The optional task stays on screen as a written reminder. Turning Sound off keeps the captions and lip animation. A higher-priority transmission cuts off the previous one.
+- Mission Command speaks English using a bundled set of radio calls, available offline after the first download. Each situation cycles through its own shuffled lines before repeating. The game remembers that rotation on this device when local storage is available. The portrait follows the recorded voice, including its pauses. The optional task stays on screen as a written reminder. Turning Sound off keeps the captions and lip animation. A higher-priority transmission cuts off the previous one.
 - During the drop, look up to see the parachute. Mission Command announces the island and infected target, then explains where to extract and how long to hold. The optional task stays visible through both transmissions. Reduced motion disables canopy sway.
 - Extraction finale at the insertion point. Follow the cyan beacon and hold the uplink for eight seconds under pressure. The beacon, perimeter, reticle ring and timer turn green during the hold. Leaving range restores cyan and pauses the uplink. Once extraction opens, going down anywhere resets the hold. Revives target reachable dry ground 15 blocks from the beacon, facing it. Return and hold for the full duration. Before extraction, revives still use the original drop point.
 - The HUD tracks infected remaining and seconds until bite recovery. An amber chevron near the reticle points to the closest flanking infected within ten blocks and turns red inside four blocks.
@@ -243,7 +243,7 @@ Common tuning options live in `config.js` under `window.ZOMVOX_CONFIG`. Edit tha
 
 ```js
 window.ZOMVOX_CONFIG = {
-  buildVersion: '2026.12.15.9',
+  buildVersion: '2026.12.20.6',
   initialSeed: 729641,
 
   environment: {
@@ -380,7 +380,7 @@ Other sections in `config.js` expose safe defaults for:
 - `weapon`: magazine size, magazine-swap reload time, fire cooldown, recoil, perk multipliers, and long-range kill distance.
 - `enemies`: base enemy cap, horde escalation values, purple spitter bile range, and close-range zombie moan radius/voice/timing controls.
 - `mission` sets insertion timing, first wave size and the hold time in seconds for extraction.
-- `comms` sets the Mission Command radio lines. `dropIn` and `dropReturn` accept `{islandName}`, `{biome}`, `{zombieTotal}` and `{extractionSeconds}`. For custom lines, add any unusual pronunciations to the stress patterns in `audio/command.js`.
+- `comms` sets the Mission Command radio lines. `dropIn` and `dropReturn` accept `{islandName}`, `{biome}`, `{zombieTotal}` and `{extractionSeconds}`. Recordings are indexed by their exact captions in `audio/command-clips.js`. Unrecorded lines use an installed English voice where available, otherwise they remain captioned.
 - `pickups`: ammo and C4 pickup amounts/drop chances. Health pickups are intentionally disabled.
 - `timers`: revive meter duration, world rebuild meter duration, heartbeat interval, and day/night cycle length.
 - `audio.files`: optional file-backed sounds for weapon, impact, pickup, UI, zombie, and ambient cues. File cues are tried first when configured; blank cues fall back to procedural audio.
