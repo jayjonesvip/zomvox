@@ -56,18 +56,19 @@ const ZomVoxHunts = (() => {
   // buildCrates supplies only reachable, barrel-free candidates. Keep the
   // loot roll independent of how many dry paths a particular island offers.
   const lootRadius = 56;
-  function placeLoot(seed, spots) {
+  function placeLoot(seed, spots, canPlace = () => true) {
     const tiers = loot(seed);
     const far = spots.filter(p => p.d >= 30);
     const outer = far.filter(p => p.d >= 50);
     const boxes = [];
     const relicSlot = Math.floor(roll(seed + 769) * tiers.length);
-    const spaced = p => boxes.every(b => Math.hypot(b.x - p.x, b.z - p.z) >= 10);
+    // Test terrain lazily so invalid tiles don't shift every seeded start index.
+    const suitable = p => boxes.every(b => Math.hypot(b.x - p.x, b.z - p.z) >= 10) && canPlace(p);
     function choose(pool, index) {
       const start = Math.floor(roll(seed + 137 * index) * pool.length);
       for (let i = 0; i < pool.length; i++) {
         const p = pool[(start + i) % pool.length];
-        if (spaced(p)) return p;
+        if (suitable(p)) return p;
       }
     }
     // Reserve an outer site before filling the other slots. On small dry
@@ -77,7 +78,7 @@ const ZomVoxHunts = (() => {
       let spot = choose(i ? far : outer, i);
       if (!spot) {
         fallback ??= spots.slice().sort((a, b) => b.d - a.d);
-        spot = fallback.find(spaced);
+        spot = fallback.find(suitable);
       }
       if (!spot) break;
       boxes.push({ ...spot, tier: tiers[i], opened: 0, chimed: false });

@@ -282,10 +282,10 @@
     const promise = fetch(fileCueUrl(fileName), { cache: 'force-cache' })
       .then(r => { if (!r.ok) throw new Error(r.status + ' ' + r.statusText); return r.arrayBuffer(); })
       .then(data => {
-        // Keep the four-minute mono dialogue bank at its native 16 kHz
-        // instead of holding a device-rate copy for the entire hunt.
-        if (name === 'commandRadio' && window.OfflineAudioContext) {
-          const decoder = new OfflineAudioContext(1, 1, 16000);
+        // Decode long mono banks at their native rates to save mobile memory.
+        const bankRate = name === 'commandRadio' ? 16000 : name === 'zombieMoan' ? 24000 : 0;
+        if (bankRate && window.OfflineAudioContext) {
+          const decoder = new OfflineAudioContext(1, 1, bankRate);
           return decoder.decodeAudioData(data);
         }
         return ctx.decodeAudioData(data);
@@ -300,7 +300,7 @@
     return promise;
   }
 
-  function playFileCue(name, gainValue = 1, playbackRate = 1, options = {}) {
+  function playFileCue(name, gainValue = 1, playbackRate = 1, options = {}, clip = null) {
     const ctx = getAudio();
     if (!ctx || !configuredFileName(name)) return null;
     const original = audioBuffers.get(name);
@@ -317,8 +317,9 @@
     source.loop = loop;
     source.playbackRate.value = rate;
     source.connect(root);
-    source.start();
-    const duration = loop ? 86400 : buffer.duration / rate;
+    if (clip) source.start(0, clip.offset, clip.length);
+    else source.start();
+    const duration = loop ? 86400 : (clip?.length ?? buffer.duration) / rate;
     const routed = routeVoice(
       { node: root, end: ctx.currentTime + duration, send: name === 'shoot' ? 0.35 : 0.22 },
       busForCue(name),
@@ -369,35 +370,49 @@
   };
   function surfaceName(name) { return SURFACE_MAP[String(name || '').toLowerCase()] || 'concrete'; }
 
-  function zombieMoanVoice(level = 1, playbackRate = 1, options = {}) {
+  // Three takes per type in 2.1-second slots. Lengths omit the silent tails
+  // so the mouth animation and overlap budget end with the audible call.
+  const infectedVoices = {
+    normal:  { slot: 0,  lengths: [1.82, 1.90, 1.54], bark: 'zombieMoan',    hz: 58 },
+    speedy:  { slot: 3,  lengths: [1.54, 1.56, 1.51], bark: 'zombieRunner',  hz: 94 },
+    spitter: { slot: 6,  lengths: [1.60, 1.55, 1.88], bark: 'zombieSpitter', hz: 73 },
+    brute:   { slot: 9,  lengths: [1.97, 1.91, 1.51], bark: 'zombieBrute',   hz: 42 },
+    grey:    { slot: 12, lengths: [1.89, 1.50, 1.49], bark: 'zombieGrey',    hz: 66 }
+  };
+  const lastInfectedTake = new Map();
+
+  function zombieMoanVoice(level, playbackRate, options) {
     const ctx = getAudio();
     if (!ctx) return null;
     zombieMoanHandles = zombieMoanHandles.filter(h => h.expiresAt > performance.now());
     if (zombieMoanHandles.length >= ZOMBIE_MOAN_MAX_OVERLAP) return null;
     const variant = String(options.variant || 'normal').toLowerCase();
-    const roll = rng.float();
-    let kind = roll < 0.58 ? 'zombieMoan' : 'zombieWail';
-    let base = 58;
-    let voiceLevel = 0.94;
-
-    if (variant.includes('brute')) {
-      kind = roll < 0.76 ? 'zombieBrute' : 'zombieMoan';
-      base = 46;
-      voiceLevel = 1.18;
-    } else if (variant.includes('runner')) {
-      kind = roll < 0.7 ? 'zombieRunner' : roll < 0.9 ? 'zombieMoan' : 'zombieWail';
-      base = 72;
-      voiceLevel = 0.88;
+    const profile = Object.prototype.hasOwnProperty.call(infectedVoices, variant) ? infectedVoices[variant] : infectedVoices.normal;
+    const rate = clamp(Math.abs(Number(playbackRate) || 1), .72, 1.28) * rng.range(.96, 1.04);
+    let handle;
+    if ((PREFER_FILES || options.preferFile) && hasConfiguredFileCue('zombieMoan')) {
+      // Custom single-file overrides still play from the beginning.
+      let clip = null;
+      if (configuredFileName('zombieMoan') === DEFAULT_FILE_CUES.zombieMoan) {
+        const previous = lastInfectedTake.get(profile);
+        const take = previous === undefined ? Math.floor(rng.float() * 3)
+          : (previous + 1 + Math.floor(rng.float() * 2)) % 3;
+        clip = { offset: (profile.slot + take) * 2.1, length: profile.lengths[take] };
+        lastInfectedTake.set(profile, take);
+      }
+      handle = playFileCue('zombieMoan', level, rate, { pan: options.pan }, clip);
     }
-
-    const voice = bark(ctx, bank, rng.fork(), {
-      bark: kind,
-      f0: base * clamp(Math.abs(Number(playbackRate) || 1), 0.72, 1.28),
-      tract: rng.range(0.88, 1.08),
-      level: level * voiceLevel
-    });
-    const handle = routeVoice(voice, 'enemy', { pan: options.pan, routeGain: 1.18, sendScale: 1.15 });
-    if (handle) zombieMoanHandles.push(handle);
+    if (!handle) {
+      const voice = bark(ctx, bank, rng.fork(), {
+        bark: profile.bark, f0: profile.hz * rate, tract: rng.range(.91, 1.07), level
+      });
+      handle = routeVoice(voice, 'enemy', { pan: options.pan, routeGain: 1.18, sendScale: 1.15 });
+    }
+    if (handle) {
+      const stop = handle.stop;
+      handle.stop = () => { handle.expiresAt = 0; stop(); };
+      zombieMoanHandles.push(handle);
+    }
     return handle;
   }
 

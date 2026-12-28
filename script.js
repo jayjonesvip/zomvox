@@ -329,7 +329,7 @@
     'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight',
     'Space', 'ShiftLeft', 'ShiftRight'
   ]);
-  const BUILD_VERSION = configString(CONFIG, 'buildVersion', '2026.12.20.7');
+  const BUILD_VERSION = configString(CONFIG, 'buildVersion', '2026.12.20.9');
   let lastFrame = performance.now();
   const cycleStartedAt = performance.now();
   let fpsAvg = 60;
@@ -2992,16 +2992,9 @@
 
   function spawnPickupAt(x, _y, z, kind = 'ammo') {
     if (kind === 'health') return false;
-    let px = Math.max(WORLD_MIN, Math.min(WORLD_MAX, Math.floor(x)));
-    let pz = Math.max(WORLD_MIN, Math.min(WORLD_MAX, Math.floor(z)));
-    if (!inland(px, pz) || onTrailer(px, pz)) {
-      const spot = findPickupSpotNear(px, pz);
-      if (!spot) return false;
-      px = spot.px;
-      pz = spot.pz;
-    }
-    const py = pickupAirY(px, pz);
-    if (py <= WATER_LEVEL + 1) return false;
+    const spot = findPickupSpotNear(x, z);
+    if (!spot) return false;
+    const { px, py, pz } = spot;
     const perkId = kind === 'perk' ? nextPerkId(px, pz) : null;
     if (kind === 'perk' && !perkId) return false;
     pickups.push({
@@ -3016,17 +3009,20 @@
     return true;
   }
 
+  // A walkable block can be a snow cap on a pine or a raised rock with a juniper.
+  // Require the original terrain surface and open space for the item and its cue.
+  function clearLootGround(x, y, z) {
+    return y === terrainHeight(x, z) + 1 &&
+      !customMeshCells[blockIndex(x, y - 1, z)] && isAutoStepSurface(getBlock(x, y - 1, z)) &&
+      !getBlock(x, y, z) && !getBlock(x, y + 1, z);
+  }
+
   function toxicBarrelGroundY(x, z) {
     if (!inland(x, z)) return null;
     if (Math.hypot(x - player.pos[0], z - player.pos[2]) < 9) return null;
     if (currentBiome() === 'dustfield' && dustfieldProtectedAt(x, z, 4)) return null;
-    // The mapped floor can sit on a trunk, cactus arm or snowy pine crown.
-    // Reject that column and let the seeded search try the next one.
     const y = floorHeights[pathIndex(x, z)];
-    if (y <= WATER_LEVEL + 1 || y !== terrainHeight(x, z) + 1) return null;
-    if (customMeshCells[blockIndex(x, y - 1, z)] || !isAutoStepSurface(getBlock(x, y - 1, z))) return null;
-    if (getBlock(x, y, z) || getBlock(x, y + 1, z)) return null;
-    return y;
+    return y > WATER_LEVEL + 1 && clearLootGround(x, y, z) ? y : null;
   }
 
   // Walk dry paths in order of walking distance. Both loot and revives need a
@@ -3063,7 +3059,7 @@
     for (const spot of reachableGround(zone, 10, H.lootRadius)) {
       if (!toxicBarrels.some(b => Math.hypot(b.x - spot.x, b.z - spot.z) < 4)) spots.push(spot);
     }
-    return H.placeLoot(currentSeed, spots);
+    return H.placeLoot(currentSeed, spots, p => clearLootGround(Math.floor(p.x), p.y, Math.floor(p.z)));
   }
 
   const crateColors = [14, 23, 42, 46, 20];
@@ -3182,10 +3178,8 @@
     px = Math.max(WORLD_MIN, Math.min(WORLD_MAX, Math.floor(px)));
     pz = Math.max(WORLD_MIN, Math.min(WORLD_MAX, Math.floor(pz)));
     if (!inland(px, pz) || onTrailer(px,pz)) return null;
-    generateChunk(chunkCoord(px), chunkCoord(pz));
-    const py = pickupAirY(px, pz);
-    if (py <= WATER_LEVEL + 1) return null;
-    if (blocksMovement(getBlock(px, py, pz)) || blocksMovement(getBlock(px, py + 1, pz))) return null;
+    const py = topSolidY(px, pz) + 1;
+    if (py <= WATER_LEVEL + 1 || !clearLootGround(px, py, pz)) return null;
     return { px, py, pz };
   }
 
@@ -3272,12 +3266,8 @@
       const radius = 6 + Math.random() * 9;
       const x = Math.floor(player.pos[0] + Math.cos(angle) * radius);
       const z = Math.floor(player.pos[2] + Math.sin(angle) * radius);
-      if (!inland(x, z)) continue;
-      generateChunk(chunkCoord(x), chunkCoord(z));
-      const y = topSolidY(x, z) + 1;
-      const surface = getBlock(x, y - 1, z);
-      if (surface === BLOCK.WATER || y <= WATER_LEVEL + 1) continue;
-      if (!blocksMovement(getBlock(x, y, z)) && !blocksMovement(getBlock(x, y + 1, z))) return { x, y, z };
+      const spot = pickupSpotAt(x, z);
+      if (spot) return { x: spot.px, y: spot.py, z: spot.pz };
     }
     return null;
   }
@@ -3291,8 +3281,7 @@
     if (ammoMercyTimer > 0) return;
     const spot = findMercyAmmoSpot();
     ammoMercyTimer = player.mag <= 0 ? 5.5 : 8.5;
-    if (!spot) return;
-    spawnPickupAt(spot.x, spot.y, spot.z, 'ammo');
+    if (!spot || !spawnPickupAt(spot.x, spot.y, spot.z, 'ammo')) return;
     popMessage('AMMO CACHE', 'pickup small');
     showRadioComms('ammoCache', 3.8);
     trackGameEvent('ammo_cache_spawned', {
@@ -4414,14 +4403,6 @@
     return ZOMBIE_MOAN_INTERVAL_MIN + Math.random() * (ZOMBIE_MOAN_INTERVAL_MAX - ZOMBIE_MOAN_INTERVAL_MIN);
   }
 
-  function zombieMoanPlaybackRate(enemy) {
-    const kind = enemy.variant?.kind || 'normal';
-    if (kind === 'speedy') return 1.25;
-    if (kind === 'grey') return -0.75;
-    if (kind === 'brute') return 0.75;
-    return 1;
-  }
-
   function enemyAttackRange(enemy, stats) {
     if (stats.attackRange) return stats.attackRange;
     if (enemy.big) return 1.82;
@@ -4527,14 +4508,15 @@
     nearby.slice(0, ZOMBIE_MOAN_MAX_VOICES).forEach(({ enemy, dist }, index) => {
       const closeness = 1 - dist / ZOMBIE_MOAN_RADIUS;
       const volume = Math.max(0.12, Math.min(0.74, 0.18 + closeness * 0.56));
-      const stats = enemy.variant;
-      const rate = zombieMoanPlaybackRate(enemy);
 
       // Stagger nearby voices so a small pack sounds layered instead of clipped.
       setTimeout(() => {
-        if (!enemy.dead && enemy.hp > 0 && canPlayZombieMoan()) {
+        if (!enemy.dead && enemy.hp > 0 && canPlayZombieMoan() && enemies.includes(enemy)) {
           stopSoundHandle(enemy.moanHandle);
-          const handle = sound('zombieMoan', volume, rate, { variant: stats.kind });
+          // Project onto the camera's right axis at playback, after the stagger.
+          const dx = enemy.x - player.pos[0], dz = enemy.z - player.pos[2];
+          const pan = .65 * (dz * Math.sin(player.yaw) - dx * Math.cos(player.yaw)) / Math.max(1, Math.hypot(dx, dz));
+          const handle = sound('zombieMoan', volume, 1, { variant: enemy.variant.kind, pan });
           enemy.moanHandle = handle && typeof handle.stop === 'function' ? handle : null;
           if (enemy.moanHandle) {
             // Keep the mouth open for the actual sound handle duration, so
@@ -5424,7 +5406,13 @@
         p.vz = (p.vz || 0) * Math.max(0, 1 - dt * 1.9);
         const floor = pickupAirY(p.x, p.z) + .35;
         if (p.y <= floor) {
-          p.y = floor;
+          const spot = findPickupSpotNear(p.x, p.z) || findPickupSpotNear(player.pos[0], player.pos[2], 6);
+          if (!spot) { p.collected = true; continue; }
+          if (spot.px !== Math.floor(p.x) || spot.pz !== Math.floor(p.z)) {
+            p.x = spot.px + .5;
+            p.z = spot.pz + .5;
+          }
+          p.y = spot.py + .35;
           p.vx = 0;
           p.vy = 0;
           p.vz = 0;

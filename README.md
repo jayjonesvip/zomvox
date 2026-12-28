@@ -256,7 +256,7 @@ Common tuning options live in `config.js` under `window.ZOMVOX_CONFIG`. Edit tha
 
 ```js
 window.ZOMVOX_CONFIG = {
-  buildVersion: '2026.12.20.7',
+  buildVersion: '2026.12.20.9',
   initialSeed: 729641,
 
   environment: {
@@ -407,7 +407,7 @@ Procedural cue references:
 - Impact and feedback: `hit`, `head`, `kill`, `block`, `hurt`, `death`, `toxin`, `heartbeat`.
 - Pickups and UI: `pickupAmmo`, `pickupC4`, `pickup`, `perkEquip`, `confirm`, `briefing`, `objectiveClear`, `wave`.
 - Foley and ambience: `footstep`, `land`, `ambientMenu`, `ambientForest`, `ambientDunes`, `ambientRocky`, `ambientSwamp`, `ambientAshlands`, `ambientTundra`, `ambientDustfield`. Footsteps use lightweight heel/toe contacts, surface scuff, grit, splash, and ice/wood accents. Ambience includes procedural beds plus occasional biome/menu sweeteners, mixed below zombie voices so nearby threats stay readable.
-- Zombie voices: `zombieMoan` can use `assets/zombieMoan.mp3` with per-type playback speed/reverse behavior when configured in `config.js`; otherwise the procedural fallback is used.
+- Each infected type has three calls in `assets/infected-voices.mp3`. Shamblers moan, runners snarl twice, spitters gurgle and hiss, brutes roar, and grey infected rattle. Calls pan with the camera and avoid immediate repeats. The `zombieMoan` setting also accepts a single custom recording or `null` for type-specific procedural sounds.
 
 Mission Command uses an animated voxel portrait, text and the briefing sound. The five extraction calls cover the route to the cyan beacon, holding the green ring, a paused hold, revival outside the ring and the last three seconds. They remain visible on short landscape screens. Crossing the boundary updates the same transmission immediately, with a 1.8-second cooldown on its sound. Supply a string, an array of rotating lines or an empty string to silence a cue. UAV reports count live contacts behind you at activation. Higher priority calls can interrupt chatter, and nearby brute or encirclement warnings have a shared 20-second cooldown.
 
@@ -478,7 +478,7 @@ Mission Command uses an animated voxel portrait, text and the briefing sound. Th
 - `hunt-ui.js` and `hunts.css` render the daily menu, report, sharing and career views.
 - `blaster.js` draws and animates the first-person model and charge meter.
 - `script.js`: WebGL setup, procedural terrain, fixed world chunks, movement, combat, enemy behavior, pickups, world rebuilding, HUD updates, and game loop.
-- `assets/`: splash screen, favicon files, title/social images, weapon sprite sheet, and optional cue audio files such as `zombieMoan.mp3`.
+- `assets/`: splash screen, favicon files, title/social images, weapon sprite sheet, and optional cue audio files such as `infected-voices.mp3`.
 
 ## Gameplay Analytics
 

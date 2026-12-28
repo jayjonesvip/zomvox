@@ -36,6 +36,36 @@ test('limited dry routes use the farthest available site and never invent positi
   assert.deepEqual(H.placeLoot(123, []), []);
 });
 
+test('blocked chest and relic sites are skipped without rerolling tiers or breaking spacing', () => {
+  const spots = [];
+  for (let x = -56; x <= 56; x += 4) {
+    for (const z of [-24, 0, 24]) {
+      const d = Math.hypot(x,z);
+      if (d >= 10 && d <= H.lootRadius) spots.push({x, y:12, z, d});
+    }
+  }
+  for (let seed = 1; seed <= 32; seed++) {
+    const original = H.placeLoot(seed, spots);
+    const clear = p => !original.some(b => b.x === p.x && b.z === p.z);
+    const boxes = H.placeLoot(seed, spots, clear);
+    assert.ok(boxes.every(clear));
+    assert.deepEqual(boxes.map(b => b.tier).sort(), H.loot(seed).sort());
+    assert.equal(boxes.filter(b => b.relic).length, 1);
+    assert.ok(boxes.find(b => b.relic).d >= 50);
+    for (const box of boxes) {
+      assert.ok(boxes.every(b => b === box || Math.hypot(box.x-b.x, box.z-b.z) >= 10));
+    }
+  }
+});
+
+test('limited chest routes never fall back to a blocked tile', () => {
+  const spots = [12, 26, 45, 54].map(x => ({x, y:12, z:0, d:x}));
+  const boxes = H.placeLoot(42, spots, p => p.x <= 26);
+  assert.equal(boxes.find(b => b.relic).x, 26);
+  assert.ok(boxes.every(b => b.x <= 26));
+  assert.deepEqual(H.placeLoot(42, spots, () => false), []);
+});
+
 test('all islands have distinct rock materials and low decorative stones', () => {
   const materials = new Set();
   const boxes = [];
