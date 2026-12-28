@@ -60,3 +60,56 @@ test('other infected keep their own material sets', () => {
     }
   }
 });
+
+test('mobile keeps full attack detail and switches only the visual distance budget', () => {
+  for (const cue of [{eye:12}, {eye:9,warning:.95,winding:true}, {eye:21}]) {
+    const mobile = {...cue,mobile:true};
+    assert.deepEqual(render(2,.42,mobile),render(2,.42,cue));
+    const reduced=render(5,.42,mobile);
+    assert.ok(reduced.length < render(5,.42,cue).length);
+    assert.deepEqual(reduced,render(9,.42,cue));
+    const anchors = parts=>parts.filter(p=>p[6]===cue.eye || p[6]===27)
+      .map(([x,y,z,,,,,a,py,pz])=>[x,y,z,a,py,pz]);
+    assert.deepEqual(anchors(reduced),anchors(render(4.99,.42,mobile)));
+  }
+});
+
+test('no instancing extension leaves the existing voxel renderer available', () => {
+  assert.equal(model.faceBatch({getExtension:()=>null},()=>assert.fail()),null);
+});
+
+test('visible faces share one strip draw with outward normals, then release the instance attributes', () => {
+  const draws=[],divisors=new Map();
+  let data;
+  const ext={
+    drawArraysInstancedANGLE(...args){draws.push(args);},
+    vertexAttribDivisorANGLE(i,n){divisors.set(i,n);}
+  };
+  const gl={
+    getExtension:()=>ext,
+    getAttribLocation:(_,name)=>name, getUniformLocation:(_,name)=>name,
+    createBuffer:()=>({}),bindBuffer(){},bufferData:(_,v)=>{data=v;},
+    useProgram(){},uniformMatrix4fv(){},uniform3fv(){},uniform4f(){},uniform1i(){},
+    enableVertexAttribArray(){},disableVertexAttribArray(){},vertexAttribPointer(){},
+    TRIANGLE_STRIP:5
+  };
+  const batch=model.faceBatch(gl,()=>({}));
+  const uv=model.uvSets[0];
+  for(const eye of [5,-1]) batch.box(0,0,0,1,2,3,1,0,1,0,eye,eye,eye,uv);
+  // Inside the box there are no outward-facing surfaces.
+  batch.box(0,0,0,1,2,3,1,0,1,0,.5,1,2,uv);
+  assert.equal(batch.draw(),true);
+  assert.equal(batch.draw(),false);
+  assert.deepEqual(draws,[[5,0,4,6]]);
+  assert.equal(data.length,6*13);
+  assert.deepEqual([...divisors.values()],[0,0,0,0]);
+  for (const [i,f] of [0,2,4,1,3,5].entries()) {
+    const [x,y,z,a,b,c,d,e,g,u,v,r,t]=data.subarray(i*13);
+    const normal=[b*g-c*e,c*d-a*g,a*e-b*d];
+    const axis=Math.floor(f/2), sign=f%2?-1:1;
+    assert.ok(normal[axis]*sign>0);
+    assert.equal([x,y,z][axis],sign>0?axis+1:0);
+    assert.equal(u<0,axis===1);
+    assert.deepEqual([Math.abs(u),v,r,t],[...uv[f][0],...uv[f][2]].map(Math.fround));
+  }
+});

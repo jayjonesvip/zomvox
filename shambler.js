@@ -218,7 +218,9 @@ const Shambler = (() => {
   }
   function draw(part,pose,walk,cloth,leg,armPitch) {
     const offset=shirtOffset(cloth);
-    const near=pose.distance<9;
+    // Keep the full model in melee range. Small details become subpixel
+    // sooner on the phone's lower resolution render target.
+    const near=pose.distance<(pose.mobile ? 5 : 9);
     function attach(name,x,y,z,pitch,stretch=1) {
       const bone=groups[name];
       for(const p of near ? bone.parts : bone.medium) {
@@ -265,6 +267,113 @@ const Shambler = (() => {
     if (Math.floor(material)===cloth) return baseShirt+shirtOffset(cloth);
     return -1;
   }
-  return {draw,uvSets,texture,distant};
+// A visible, textured face needs only a corner, two edges and a UV rectangle.
+  // One strip instance replaces six copies of the position, normal and UV.
+  // Cues with emissive materials still use the game's regular voxel pass.
+  function faceBatch(gl, createProgram) {
+    const ext=gl.getExtension('ANGLE_instanced_arrays');
+    if (!ext) return null;
+    const program=createProgram(`
+      attribute vec2 aCorner;
+      attribute vec3 aBase, aFirst, aSecond;
+      attribute vec4 aRect;
+      uniform mat4 uMVP;
+      uniform vec3 uLight, uEye;
+      uniform vec4 uWeather;
+      varying mediump vec2 uv;
+      varying mediump vec3 light, offset;
+      varying mediump float haze;
+      void main() {
+        vec3 pos=aBase+aFirst*aCorner.x+aSecond*aCorner.y;
+        vec3 n=normalize(cross(aFirst,aSecond));
+        // The cap faces have their texture axes transposed.
+        uv=mix(abs(aRect.xy),aRect.zw,aRect.x<0. ? aCorner : aCorner.yx);
+        float day=uWeather.x, dusk=uWeather.y, storm=uWeather.z;
+        float direct=max(dot(n,normalize(uLight)),0.)*(1.-.46*storm);
+        float brightness=mix(.19,.42,day)+direct*mix(.32,.68,day)
+          +max(n.y,0.)*mix(.05,.18,day)+.055*storm+.22;
+        vec3 shade=mix(vec3(.77,.88,1.16),vec3(.89,.96,1.07),day);
+        vec3 key=mix(mix(vec3(.79,.91,1.15),vec3(1.08,1.01,.89),day),vec3(1.48,.90,.54),dusk);
+        light=mix(shade,key,min(1.,direct*1.3))*brightness;
+        offset=vec3(.082,.034,.011)*dusk*max(n.y,0.)+vec3(.03,.05,.10)*(1.-day);
+        haze=uWeather.w>0. ? smoothstep(12.,uWeather.w,distance(uEye,pos)) : 0.;
+        gl_Position=uMVP*vec4(pos,1.);
+      }`,`
+      precision mediump float;
+      uniform sampler2D uSkin;
+      uniform vec3 uSky;
+      varying vec2 uv;
+      varying vec3 light, offset;
+      varying float haze;
+      void main() {
+        vec3 color=texture2D(uSkin,uv).rgb*light+offset;
+        color=mix(color,vec3(dot(color,vec3(.22,.69,.09))),haze*.29);
+        gl_FragColor=vec4(mix(color,uSky,haze),1.);
+      }`);
+    const corner=gl.getAttribLocation(program,'aCorner');
+    const attrs=['aBase','aFirst','aSecond','aRect'].map(n=>gl.getAttribLocation(program,n));
+    const [matrix,light,eye,sky,weather,skin]=['uMVP','uLight','uEye','uSky','uWeather','uSkin']
+      .map(n=>gl.getUniformLocation(program,n));
+    const quad=gl.createBuffer(), buffer=gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER,quad);
+    gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([0,0,1,0,0,1,1,1]),gl.STATIC_DRAW);
+    let data=new Float32Array(13*4096), used=0;
+    function face(x,y,z,ux,uy,uz,vx,vy,vz,uv,cap=false) {
+      if (used+13>data.length) {
+        const bigger=new Float32Array(data.length*2);
+        bigger.set(data);
+        data=bigger;
+      }
+      data[used++]=x; data[used++]=y; data[used++]=z;
+      data[used++]=ux; data[used++]=uy; data[used++]=uz;
+      data[used++]=vx; data[used++]=vy; data[used++]=vz;
+      data[used++]=cap ? -uv[0][0] : uv[0][0];
+      data[used++]=uv[0][1]; data[used++]=uv[2][0]; data[used++]=uv[2][1];
+    }
+    function box(x,y,z,w,h,d,cy,sy,cp,sp,ex,ey,ez,uv) {
+      // Project the three box axes once. The eye is relative to the low corner
+      // before rotation, so each pair of opposite faces needs at most one strip.
+      const xx=w*cy, xz=w*sy;
+      const yx=-h*sp*sy, yy=h*cp, yz=h*sp*cy;
+      const zx=-d*cp*sy, zy=-d*sp, zz=d*cp*cy;
+      if (ex>=w) face(x+xx,y,z+xz,yx,yy,yz,zx,zy,zz,uv[0]);
+      else if (ex<=0) face(x+zx,y+zy,z+zz,yx,yy,yz,-zx,-zy,-zz,uv[1]);
+      if (ey>=h) face(x+yx+zx,y+yy+zy,z+yz+zz,xx,0,xz,-zx,-zy,-zz,uv[2],true);
+      else if (ey<=0) face(x,y,z,xx,0,xz,zx,zy,zz,uv[3],true);
+      if (ez>=d) face(x+xx+zx,y+zy,z+xz+zz,yx,yy,yz,-xx,0,-xz,uv[4]);
+      else if (ez<=0) face(x,y,z,yx,yy,yz,xx,0,xz,uv[5]);
+    }
+    function draw(mvp,cam,sun,horizon,day,dusk,storm,range) {
+      if (!used) return false;
+      gl.useProgram(program);
+      gl.uniformMatrix4fv(matrix,false,mvp);
+      gl.uniform3fv(eye,cam);
+      gl.uniform3fv(light,sun);
+      gl.uniform3fv(sky,horizon);
+      gl.uniform4f(weather,day,dusk,storm,range);
+      gl.uniform1i(skin,3);
+      gl.bindBuffer(gl.ARRAY_BUFFER,quad);
+      gl.enableVertexAttribArray(corner);
+      gl.vertexAttribPointer(corner,2,gl.FLOAT,false,0,0);
+      gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
+      gl.bufferData(gl.ARRAY_BUFFER,data.subarray(0,used),gl.DYNAMIC_DRAW);
+      for (let i=0;i<attrs.length;i++) {
+        const a=attrs[i];
+        gl.enableVertexAttribArray(a);
+        gl.vertexAttribPointer(a,i===3?4:3,gl.FLOAT,false,52,12*i);
+        ext.vertexAttribDivisorANGLE(a,1);
+      }
+      ext.drawArraysInstancedANGLE(gl.TRIANGLE_STRIP,0,4,used/13);
+      for (const a of attrs) {
+        ext.vertexAttribDivisorANGLE(a,0);
+        gl.disableVertexAttribArray(a);
+      }
+      gl.disableVertexAttribArray(corner);
+      used=0;
+      return true;
+    }
+    return {box,draw};
+  }
+  return {draw,uvSets,texture,distant,faceBatch};
 })();
 if (typeof module !== 'undefined') module.exports=Shambler;
