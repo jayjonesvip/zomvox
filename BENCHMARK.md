@@ -45,3 +45,32 @@ A separate 93-second run used the actual animation loop with Auto at 1280 × 720
 - Edge with SwiftShader rendered all seven islands while switching among Low, Medium, High and Ultra. Rocky also ran with the instancing extension disabled. No WebGL errors were reported.
 - Chrome exercised touch input, portrait and landscape settings, persistence after reload, offline startup, a parachute drop, simulated context loss and restoration, and page freeze and resume. Stored career data survived the context reset.
 - Physical mobile devices, Firefox and Safari were unavailable. The 30 FPS phone target remains unverified.
+
+## Shambler mobile rendering comparison
+
+The baseline is the first playable textured Shambler (7d9e1cb). Headless
+Chrome ran on Intel Graphics 0x7D67 with ANGLE D3D11. Mobile emulation used
+touch controls, device scale factor 2 and the Medium render budget. Both
+versions rendered the same number of pixels. These are renderer measurements
+on a desktop GPU. Physical phone performance and thermal behavior remain unverified.
+
+| Dustfield with 12 Shamblers | Prototype median | Optimized median | Prototype p95 | Optimized p95 |
+|---|---:|---:|---:|---:|
+| Portrait 390 × 844 | 5.5 ms | 3.9 ms | 7.0 ms | 4.3 ms |
+| Landscape 844 × 390 | 6.6 ms | 4.7 ms | 7.4 ms | 5.3 ms |
+
+- Seed 721456, sun angle 0.96 rad, weather and audio off. Place four rows
+  of three Shamblers facing the player on the Dustfield runway at distances
+  3.0, 4.6, 6.2 and 7.8 blocks with lateral spacing of 0.95 blocks. Advance
+  walk cycles by 0.056 per frame. Keep the camera fixed and advance the
+  render clock by 1/30 second per frame.
+- Run each version four times in ABBA order twice. Discard 50 warmup
+  frames per run and pool 150 timed frames per run per orientation. Each
+  measurement includes render submission and a one-pixel GPU readback.
+  Simulation, compositor and display refresh are excluded.
+- Subtracting the empty-scene median dynamic buffer upload from the
+  12-enemy median gives 841,752 bytes per frame before and 182,320 after
+  in both orientations. Empty-scene median time stayed within 0.1 ms
+  across versions. All measured runs returned zero WebGL errors.
+- Body shots left 20 of 48 HP, headshots killed, and the melee windup
+  and attack pose still used 0.38 and 0.34 seconds respectively.

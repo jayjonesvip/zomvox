@@ -329,7 +329,7 @@
     'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight',
     'Space', 'ShiftLeft', 'ShiftRight'
   ]);
-  const BUILD_VERSION = configString(CONFIG, 'buildVersion', '2026.12.20.9');
+  const BUILD_VERSION = configString(CONFIG, 'buildVersion', '2026.12.20.12');
   let lastFrame = performance.now();
   const cycleStartedAt = performance.now();
   let fpsAvg = 60;
@@ -2150,7 +2150,7 @@
     return p;
   }
 
-  let drawSky, drawCoast, surfaceTile, reliefTile, shadows, sunMap, weather, dynamicBuffer, canopy, boxes;
+  let drawSky, drawCoast, surfaceTile, reliefTile, shamblerTile, shamblerFaces, shadows, sunMap, weather, dynamicBuffer, canopy, boxes;
 
   const voxelVS = `
     attribute vec3 aPosition;
@@ -2203,7 +2203,7 @@
     uniform float uFog;
     uniform float uWaterStyle;
     uniform vec3 uBeacon;
-    uniform sampler2D uSurface, uRelief, uShadow;
+    uniform sampler2D uSurface, uRelief, uShadow, uShambler;
     uniform float uQuality, uRange, uTexel;
     varying mediump vec3 vShadow;
     float compareDepth(vec2 uv) {
@@ -2319,6 +2319,7 @@
       return vec3(1.,.12,.12);
     }
     vec3 baseColor(float t, vec3 n){
+      if(t > 139.5) return texture2D(uShambler, vUv).rgb;
       if(t > 123.5) return pickupAccent(t);
       if(t > 109.5) return rvFinish(t,n,vUv);
       if(t > 105.5) return drumFinish(t,n,vUv);
@@ -2690,9 +2691,9 @@
       }
       if(vType > 95.5 && vType < 102.5) color *= .81 + .23*vUv.y;
       if(abs(vType - 104.) < .5) color = vec3(1.,.77,.38);
-      if(vType > 123.5){
+      if(vType > 123.5 && vType < 139.5){
         color = pickupAccent(vType) * (.98 + .08*sin(uTime*3.2));
-      } else if(vType > 109.5){
+      } else if(vType > 109.5 && vType < 123.5){
         color *= .91;
         if(abs(vType-118.) < .5) color += vec3(.04,.08,.09);
       }
@@ -2742,12 +2743,15 @@
       sky: gl.getUniformLocation(voxelProgram, 'uSky'),
       day: gl.getUniformLocation(voxelProgram, 'uDay'),
       fog: gl.getUniformLocation(voxelProgram, 'uFog'),
+      shambler: gl.getUniformLocation(voxelProgram, 'uShambler'),
       surface: gl.getUniformLocation(voxelProgram, 'uSurface'),
       beacon: gl.getUniformLocation(voxelProgram, 'uBeacon'),
       waterStyle: gl.getUniformLocation(voxelProgram, 'uWaterStyle')
     };
     surfaceTile = Landscape.texture(gl);
     reliefTile = IslandGraphics.relief(gl);
+    shamblerTile = Shambler.texture(gl);
+    shamblerFaces = Shambler.faceBatch(gl, createProgram);
     shadows = Landscape.shadows(gl,createProgram);
     sunMap = IslandGraphics.sunMap(gl,createProgram,mat4LookAt);
     dynamicBuffer = gl.createBuffer();
@@ -3726,7 +3730,7 @@
     }
   }
 
-  function pushBoxJointY(arr, cx, y, cz, x0, y0, z0, w, h, d, pivotY, pivotZ, pitch, yaw, type, eye = null) {
+  function pushBoxJointY(arr, cx, y, cz, x0, y0, z0, w, h, d, pivotY, pivotZ, pitch, yaw, type, eye = null, skin = -1) {
     const cy = Math.cos(yaw), sy = Math.sin(yaw);
     const cp = Math.cos(pitch), sp = Math.sin(pitch);
     // Infected parts are closed boxes. Skip their back faces before upload.
@@ -3734,7 +3738,16 @@
     const ey = eye ? pivotY + (eye[1]-pivotY)*cp + (eye[2]-pivotZ)*sp : 0;
     const ez = eye ? pivotZ - (eye[1]-pivotY)*sp + (eye[2]-pivotZ)*cp : 0;
     // Reuse the unit cube for every joint instead of allocating six faces per part.
-    for (const f of faces) {
+    const atlas = skin >= 0 ? Shambler.uvSets[skin] : null;
+    if (atlas && shamblerFaces) {
+      const dy=y0-pivotY, dz=z0-pivotZ;
+      const py=pivotY+dy*cp-dz*sp, pz=pivotZ+dy*sp+dz*cp;
+      shamblerFaces.box(cx+x0*cy-pz*sy, y+py, cz+x0*sy+pz*cy,
+        w,h,d,cy,sy,cp,sp,ex-x0,ey-y0,ez-z0,atlas);
+      return;
+    }
+    for (let face=0;face<faces.length;face++) {
+      const f=faces[face];
       if (eye && (f.n[0] ? (f.n[0] > 0 ? ex < x0+w : ex > x0)
         : f.n[1] ? (f.n[1] > 0 ? ey < y0+h : ey > y0)
         : (f.n[2] > 0 ? ez < z0+d : ez > z0))) continue;
@@ -3742,8 +3755,9 @@
       const pitchNz = f.n[1] * sp + f.n[2] * cp;
       const nx = f.n[0] * cy - pitchNz * sy;
       const nz = f.n[0] * sy + pitchNz * cy;
+      const coords = atlas ? atlas[face] : uvs;
       for (const idx of tri) {
-        const p = f.v[idx], uv = uvs[idx];
+        const p = f.v[idx], uv = coords[idx];
         const relY = y0 + p[1]*h - pivotY;
         const relZ = z0 + p[2]*d - pivotZ;
         const pitchedY = pivotY + relY * cp - relZ * sp;
@@ -6105,12 +6119,13 @@
       const elbowBend = .30 * (1 - reach) * (1 - attackReach);
       const dx = eye[0]-x, dz = eye[2]-z, c = Math.cos(yaw), s = Math.sin(yaw);
       const localEye = [dx*c+dz*s,eye[1]-y,dz*c-dx*s];
-      const box = (bx, by, bz, w, h, d, material, pitch = 0, py = 0, pz = 0) =>
+      const box = (bx, by, bz, w, h, d, material, pitch = 0, py = 0, pz = 0, skin = -1) =>
         pushBoxJointY(arr, x, y, z, (bx-w/2)*scale, by*scale, (bz-d/2)*scale,
-          w*scale, h*scale, d*scale, py*scale, pz*scale, pitch, yaw, material, localEye);
+          w*scale, h*scale, d*scale, py*scale, pz*scale, pitch, yaw, material, localEye, skin);
       drawInfected(box, {
         kind: stats.kind, skin: bodyType, eye: eyeType, seed: e.blinkSeed || 0,
         distance: playerDistance / scale, cycle: e.walkCycle, motion: moveBlend, terrain,
+        mobile: touchMode,
         forward: e.walkForward, lateral: e.walkSide,
         armSwing: (1 - reach*.72)*(1 - warning)*(1 - attackReach),
         left: armPitch, right: armPitch, bend: elbowBend,
@@ -6225,6 +6240,9 @@ function currentWaterIsDangerous() {
     gl.uniform1f(loc.range,tier.range);
     gl.uniform1f(loc.texel,sunMap.step);
     gl.uniformMatrix4fv(loc.sunMatrix,false,sunMap.matrix);
+    gl.activeTexture(gl.TEXTURE3);
+    gl.bindTexture(gl.TEXTURE_2D,shamblerTile);
+    gl.uniform1i(loc.shambler,3);
     gl.activeTexture(gl.TEXTURE2);
     gl.bindTexture(gl.TEXTURE_2D,sunMap.texture);
     gl.uniform1i(loc.shadow,2);
@@ -6234,7 +6252,7 @@ function currentWaterIsDangerous() {
     gl.uniformMatrix4fv(loc.mvp, false, mvp);
     gl.uniform3f(loc.cam, e[0], e[1], e[2]);
     gl.uniform1f(loc.time, time);
-    gl.uniform3f(loc.light, sun[0]*sign, Math.max(.19,sun[1]*sign), sun[2]*sign);
+    gl.uniform3fv(loc.light,light);
     gl.uniform2f(loc.atmosphere, palette.twilight, storm);
     gl.uniform3fv(loc.sky, horizon);
     gl.uniform1f(loc.day, dayAmount);
@@ -6270,6 +6288,10 @@ function currentWaterIsDangerous() {
     gl.disable(gl.CULL_FACE);
     buildDynamicMesh(time,mvp);
     drawMesh(meshes.dynamic);
+    if (shamblerFaces?.draw(mvp,e,light,horizon,
+        dayAmount,palette.twilight,storm,GAME_OPTIONS.fog ? tier.range : 0)) {
+      gl.useProgram(voxelProgram);
+    }
     if (mission.insertionActive && attempt && isGameLive()) {
       // Keep the fabric grain fixed in local space. Only the transform moves.
       const model = DropCanopy.model(e, player.yaw, time, reducedMotion.matches);
