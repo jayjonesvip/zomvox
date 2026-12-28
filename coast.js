@@ -108,7 +108,8 @@ const IslandCoast = (() => {
       precision highp float;
       varying vec4 vSurface;
       uniform vec3 uEye, uSky, uHorizon, uSun, uShallow, uDeep;
-      uniform float uDay, uClock, uMode, uFog;
+      uniform float uDay, uClock, uMode, uFog, uQuality, uRange, uCover;
+      uniform sampler2D uNormals, uClouds;
 
       float hash(vec2 p) {
         vec3 q = fract(vec3(p.xyx) * vec3(.1031,.103,.0973));
@@ -149,7 +150,7 @@ const IslandCoast = (() => {
         vec3 color = mix(uShallow,uDeep,depth);
         float alpha = 1.;
         if (uMode > 2.5 && !ocean) {
-          float split = cracks(p * .27 + .12 * sin(p.yx));
+          float split = uQuality<.5 || distanceToEye>44. ? .2 : cracks(p * .27 + .12 * sin(p.yx));
           float frost = smoothstep(.68,1., fleck);
           color = mix(vec3(.29,.62,.81),vec3(.65,.87,.94),.42 + .16 * sin(p.x + p.y) + .22 * grazing);
           color += vec3(.21,.17,.12) * (1. - smoothstep(.01,.05,split));
@@ -158,7 +159,7 @@ const IslandCoast = (() => {
           color *= daylight;
         } else if (uMode > .5 && uMode < 1.5) {
           float flow = sin(p.y * 1.74 + t * .44 + sin(p.x * 1.53 - t * .35));
-          float seam = cracks(p * .67 + vec2(.042*t + .16*flow, .11*sin(p.x*2.+flow)));
+          float seam = uQuality<.5 || distanceToEye>48. ? abs(flow)*.28 : cracks(p * .67 + vec2(.042*t + .16*flow, .11*sin(p.x*2.+flow)));
           float crust = smoothstep(.05,.21,seam) * smoothstep(-.73,.57,flow + .42*fleck);
           float heat = 1. - smoothstep(.018,.145,seam);
           float rim = 1. - smoothstep(.035,.38,bank - .08 * fleck);
@@ -179,11 +180,25 @@ const IslandCoast = (() => {
           float glitter = smoothstep(.64,.95, ripple + .16*fleck);
           float glint = glitter * (.45 + .55 * sin(p.y * 19. + p.x * 4. + t));
           vec3 normal = normalize(vec3(.16 * chop, 1., .13 * streak + .11 * swell));
+          if(uQuality>.5 && distanceToEye<60.) {
+            vec2 rippleUV=pos*vec2(.12,.21)+vec2(.034,-.027)*t;
+            vec2 slope=texture2D(uNormals,rippleUV).rg-.5;
+            if(uQuality>1.5) slope+=texture2D(uNormals,rippleUV.yx*1.71+.075*t).gr-.5;
+            normal=normalize(normal+vec3(slope.x,0.,slope.y)*visible*(marsh?.18:.32));
+          }
           vec3 reflected = reflect(view, normal);
           vec3 sky = mix(uHorizon,uSky,smoothstep(.01,.74,reflected.y));
+          // Reuse the sky's prefiltered cloud field, with no mirrored scene pass.
+          if(uQuality>1.5 && reflected.y>.015) {
+            vec2 uv=reflected.xz*(.17/(.105+reflected.y))+uEye.xz*.002+vec2(.0023,.00075)*t;
+            float mass=texture2D(uClouds,uv,1.25).r;
+            sky=mix(sky,uHorizon,smoothstep(uCover-.06,uCover+.09,mass)*.68);
+          }
           float shine = pow(max(0., dot(reflected, normalize(uSun))), 64.);
+          float fresnel=.035+.86*pow(1.-clamp(dot(normal,-view),0.,1.),5.);
           color *= daylight * (1. + .135*ripple);
-          color = mix(color,sky,.08 + .44*grazing);
+          color = mix(color,sky,clamp(.065+.32*grazing+.46*fresnel,0.,.8));
+          color += vec3(.025,.092,.068)*(1.-depth)*visible*daylight*(marsh?.3:1.);
           color += (.10 * glitter + .045 * step(.74, streak)) * daylight * visible;
           color += vec3(1.,.92,.71) * shine * (.36+.48*fleck);
           if (ocean) bank -= 1.37 + .45 * crossWave + .35 * swell;
@@ -202,16 +217,16 @@ const IslandCoast = (() => {
           alpha = ocean ? 1. : min(.98,.64 + .22*depth + .15*grazing + .38*foam);
         }
         if (ray.y > 0. && uMode != 3.) alpha *= .56;
-        if (uFog > .5) color = mix(color,uHorizon,smoothstep(14.,108.,distanceToEye));
+        if (uFog > .5) color = mix(color,uHorizon,smoothstep(12.,uRange,distanceToEye));
         gl_FragColor = vec4(color,alpha);
       }
     `);
     const attr = gl.getAttribLocation(program, 'aSurface');
     const loc = {};
-    for (const key of ['uMVP','uEye','uSky','uHorizon','uSun','uShallow','uDeep','uDay','uClock','uMode','uFog']) {
+    for (const key of ['uMVP','uEye','uSky','uHorizon','uSun','uShallow','uDeep','uDay','uClock','uMode','uFog','uQuality','uRange','uNormals','uClouds','uCover']) {
       loc[key] = gl.getUniformLocation(program, key);
     }
-    return function draw(mesh, mvp, eye, sky, horizon, angle, day, time, biome, mode, fog) {
+    return function draw(mesh, mvp, eye, sky, horizon, angle, day, time, biome, mode, fog, quality, range, cover) {
       if (!mesh || !mesh.count) return;
       gl.useProgram(program);
       const [shallow,deep] = palette[biome];
@@ -228,6 +243,12 @@ const IslandCoast = (() => {
       gl.uniform1f(loc.uClock,time);
       gl.uniform1f(loc.uMode,biome === 'tundra' ? 3 : mode);
       gl.uniform1f(loc.uFog,fog ? 1 : 0);
+      gl.uniform1f(loc.uRange,range);
+      gl.uniform1f(loc.uQuality,quality);
+      gl.uniform1f(loc.uCover,cover);
+      // Sky and relief tiles are still bound from the previous passes.
+      gl.uniform1i(loc.uClouds,0);
+      gl.uniform1i(loc.uNormals,1);
       gl.bindBuffer(gl.ARRAY_BUFFER,mesh.buffer);
       gl.enableVertexAttribArray(attr);
       gl.vertexAttribPointer(attr,4,gl.FLOAT,false,16,0);

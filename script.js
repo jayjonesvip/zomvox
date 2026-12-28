@@ -2098,8 +2098,21 @@
 
   const skinDialog = $('skinDialog');
   const skinStage = $('skinStage');
+  const qualitySelect = $('graphicsQuality');
+  const info = gl.getExtension('WEBGL_debug_renderer_info');
+  const slowGPU = navigator.hardwareConcurrency <= 4 || navigator.deviceMemory <= 2 ||
+    (info && /SwiftShader|llvmpipe|Software Renderer/i.test(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)));
+  let preference;
+  try { preference = localStorage.getItem('zomvoxGraphics'); } catch {}
+  const quality = IslandGraphics.controller(touchMode, slowGPU, preference);
+  qualitySelect.value = quality.mode;
+  qualitySelect.addEventListener('change', () => {
+    quality.choose(qualitySelect.value);
+    try { localStorage.setItem('zomvoxGraphics', quality.mode); } catch {}
+    resize();
+  });
   function resize() {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = quality.density(window.devicePixelRatio);
     const w = Math.floor((skinDialog.open ? canvas.clientWidth : innerWidth) * dpr);
     const h = Math.floor((skinDialog.open ? canvas.clientHeight : innerHeight) * dpr);
     if (canvas.width !== w || canvas.height !== h) {
@@ -2127,20 +2140,27 @@
   }
   function createProgram(vs, fs) {
     const p = gl.createProgram();
-    gl.attachShader(p, createShader(gl.VERTEX_SHADER, vs));
-    gl.attachShader(p, createShader(gl.FRAGMENT_SHADER, fs));
+    for (const [type,source] of [[gl.VERTEX_SHADER,vs],[gl.FRAGMENT_SHADER,fs]]) {
+      const shader = createShader(type,source);
+      gl.attachShader(p,shader);
+      gl.deleteShader(shader);
+    }
     gl.linkProgram(p);
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
     return p;
   }
 
-  const drawSky = IslandSky.renderer(gl, createProgram, makeMesh);
+  let drawSky, drawCoast, surfaceTile, reliefTile, shadows, sunMap, weather, dynamicBuffer, canopy, boxes;
 
   const voxelVS = `
     attribute vec3 aPosition;
     attribute vec3 aNormal;
     attribute vec2 aUv;
     attribute float aType;
+    attribute vec3 aOrigin, aDelta;
+    uniform mat4 uSunMatrix;
+    uniform mediump float uQuality;
+    varying mediump vec3 vShadow;
     uniform mediump float uTime;
     uniform mat4 uMVP;
     varying vec3 vNormal;
@@ -2150,13 +2170,19 @@
     varying float vShade;
     void main(){
       vNormal = aNormal;
-      vWorld = aPosition;
+      vWorld = aOrigin + aPosition * (1. + aDelta);
       vUv = aUv;
       vType = floor(aType);
       vShade = 1.0 - fract(aType);
       if (vType >= 49.0 && vType <= 52.0) {
-        float wind = sin(1.7 * uTime + aPosition.x * .83 + aPosition.z * .45);
-        vWorld.x += wind * .085 * fract(aPosition.y);
+        float wind = sin(1.7 * uTime + vWorld.x * .83 + vWorld.z * .45);
+        vWorld.x += wind * .085 * fract(vWorld.y);
+      } else if (uQuality > .5 && vType >= 69. && vType <= 74.) {
+        vWorld.x += .038*sin(uTime*1.5+dot(vWorld.xz,vec2(.48,.32))+vWorld.y*.62);
+      }
+      vShadow = vec3(0.);
+      if (uQuality > 1.5) {
+        vShadow = (uSunMatrix * vec4(vWorld+aNormal*.055,1.)).xyz*.5+.5;
       }
       gl_Position = uMVP * vec4(vWorld, 1.0);
     }
@@ -2177,7 +2203,24 @@
     uniform float uFog;
     uniform float uWaterStyle;
     uniform vec3 uBeacon;
-    uniform sampler2D uSurface;
+    uniform sampler2D uSurface, uRelief, uShadow;
+    uniform float uQuality, uRange, uTexel;
+    varying mediump vec3 vShadow;
+    float compareDepth(vec2 uv) {
+      return step(dot(texture2D(uShadow,uv).rg,vec2(1.,.00392157))+.00065,vShadow.z);
+    }
+    float visibility(float dist) {
+      if (uTexel==0. || dist>=22. || vType>109.5) return 1.;
+      vec2 uv=vShadow.xy;
+      if(max(abs(uv.x-.5),abs(uv.y-.5))>.49) return 1.;
+      vec2 r=vec2(.65,.31)*uTexel;
+      float occluded=compareDepth(uv+r)+compareDepth(uv-r);
+      if (uQuality>2.5) {
+        r=vec2(-r.y,r.x);
+        occluded=.5*(occluded+compareDepth(uv+r)+compareDepth(uv-r));
+      }
+      return 1.-.32*occluded*(1.-smoothstep(14.,22.,dist));
+    }
     float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123); }
     float gridLine(vec2 uv){
       float b = min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y));
@@ -2392,6 +2435,13 @@
     void main(){
       vec3 n = normalize(vNormal);
       vec3 color = baseColor(vType, n);
+      vec3 toEye = uCam-vWorld;
+      float dist = length(toEye);
+      float fine = 1.-smoothstep(9.,uQuality>2.5 ? 40. : 26.,dist);
+      bool stone = vType==3. || (vType>=84. && vType<=90.);
+      bool metal = vType==14. || vType==41. || vType==61. || vType==64. || vType==98.;
+      bool wet = vType==26. || vType==32. || vType==66.;
+      bool soil = vType<2.5 || vType==6. || vType==27. || vType==31. || vType==44.;
       float grain = hash(floor(vec2(vWorld.x * 6.0 + vWorld.y * 1.7, vWorld.z * 6.0 - vWorld.y * 2.3)));
       color *= 0.88 + grain * 0.18;
       if(vType > 6.5 && vType < 7.5){
@@ -2399,7 +2449,7 @@
         vec3 waterShade = uWaterStyle > 1.5 ? vec3(0.05, 0.08, 0.01) : mix(vec3(0.03, 0.12, 0.18), vec3(0.22, 0.03, 0.0), uWaterStyle);
         color += waterShade + ripple;
       }
-      if(vType < 1.5 && n.y > 0.55){
+      if(vType < 1.5 && n.y > 0.55 && uQuality>.5 && dist<29.){
         float tuft = step(0.60, hash(floor(vWorld.xz * 4.0)));
         float fleck = step(0.74, hash(floor(vWorld.xz * 11.0 + vec2(5.0, 13.0))));
         float blade = step(0.82, hash(floor(vec2(vWorld.x * 18.0, vWorld.z * 7.0))));
@@ -2559,6 +2609,7 @@
         float nearby = 1.-smoothstep(8.,24.,distance(uCam,vWorld));
         float flecks = step(.72,tile.g)*nearby;
         float patch = tile.r-.5;
+        if(uQuality<.5 && vType<1.5) color+=vec3(.035,.092,.01)*(tile.g-.46)*nearby;
         color *= 1.+patch*.245;
         if(vType < 2.5) color += vec3(.082,.045,-.025)*(patch+flecks);
         else if(vType < 6.5) color += vec3(.082,.041,-.016)*patch + vec3(.084,.066,.047)*flecks;
@@ -2569,11 +2620,25 @@
         color *= 1.-.18*step(.975,tile.b)*nearby;
       }
       float edge = vType > 109.5 ? 1. : gridLine(vUv);
-      color *= mix(0.58, 1.0, edge);
+      color *= mix(mix(.96,.70,fine), 1., edge);
+      vec3 viewDir = toEye/max(dist,.001);
+      float rough = metal ? .34 : wet ? .24 : stone ? .74 : .92;
+      if(uQuality>.5 && fine>0. && (soil || stone || metal || wet)){
+        vec3 tangent=abs(n.x)>.5 ? vec3(0,0,1) : vec3(1,0,0);
+        vec3 bitangent=cross(n,tangent);
+        vec2 face=vec2(dot(vWorld,tangent),dot(vWorld,bitangent));
+        vec4 grit=texture2D(uRelief,face*.137+floor(vWorld.y*.5)*.031);
+        float stain=(grit.a-.5)*fine;
+        color *= 1.+stain*.19+(grit.b-.5)*.085*fine;
+        if(soil) color=mix(color,color*vec3(1.12,.84,.69),max(stain,0.)*.58);
+        if(metal) color=mix(color,vec3(.46,.24,.12),smoothstep(.19,.45,stain)*.54);
+        rough=clamp(rough+stain*.25,.17,1.);
+        n=normalize(n+((grit.r-.5)*tangent+(grit.g-.5)*bitangent)*fine*(stone?.64:.33));
+      }
       float sun = max(dot(n, normalize(uLightDir)), 0.0);
       float skyBounce = max(n.y, 0.0) * mix(0.05, 0.18, uDay);
       float dusk = uAtmosphere.x, storm = uAtmosphere.y;
-      float direct = sun * (1. - .46 * storm);
+      float direct = sun * (1. - .46 * storm) * visibility(dist);
       float light = mix(.19, .42, uDay) + direct * mix(.32, .68, uDay) + skyBounce + .055 * storm;
       if(vType > 8.5 && vType < 9.5) light += 0.65;
       if(vType > 47.5 && vType < 48.5) light += 0.85;
@@ -2603,6 +2668,26 @@
       key = mix(key,vec3(1.48,.90,.54),dusk);
       color *= mix(shade,key,clamp(direct*1.3,0.,1.)) * light * vShade;
       color += vec3(.082,.034,.011) * dusk * max(n.y,0.);
+      // Hemispheric bounce and a roughness-dependent GGX sun highlight.
+      if(uQuality>.5 && vType<95.5) {
+        color *= mix(vec3(1.035,.955,.87),vec3(.97,1.,1.045),n.y*.5+.5);
+        color += uSky*.027*(1.-direct)*vShade;
+      }
+      if(uQuality>1.5 && fine>0. && (metal || wet || stone)){
+        vec3 h=normalize(viewDir+normalize(uLightDir));
+        float nh=max(dot(n,h),0.), nv=max(dot(n,viewDir),.04);
+        float a2=rough*rough*rough*rough;
+        float denom=nh*nh*(a2-1.)+1.;
+        float distribution=a2/max(.00035,3.14159*denom*denom);
+        float k=(rough+1.)*(rough+1.)*.125;
+        float geometry=1./(4.*mix(nv,1.,k)*mix(sun,1.,k));
+        vec3 f0=metal ? color*.48 : vec3(.04);
+        vec3 fresnel=f0+(1.-f0)*pow(1.-clamp(dot(h,viewDir),0.,1.),5.);
+        vec3 spec=fresnel*(distribution*geometry*direct);
+        vec3 env=mix(vec3(.13,.12,.095),uSky,.5+.5*reflect(-viewDir,n).y);
+        vec3 linear=color*color;
+        color=sqrt(max(vec3(0.),linear+fine*(min(spec,vec3(.52))*key+env*fresnel*(1.-rough))*(.19+.81*uDay)));
+      }
       if(vType > 95.5 && vType < 102.5) color *= .81 + .23*vUv.y;
       if(abs(vType - 104.) < .5) color = vec3(1.,.77,.38);
       if(vType > 123.5){
@@ -2611,12 +2696,18 @@
         color *= .91;
         if(abs(vType-118.) < .5) color += vec3(.04,.08,.09);
       }
-      if(uFog > 0.5){
-        float dist = length(vWorld - uCam);
-        float fog = smoothstep(14.0, 108.0, dist);
-        color = mix(color, uSky, fog);
-      }
       color += vec3(0.03, 0.05, 0.10) * (1.0 - uDay);
+      if(uQuality>.5 && vType<95.5) {
+        // Soft shoulder in approximate linear light, leaving beacon colors intact.
+        vec3 peak=max(color*color-.52,0.);
+        color=sqrt(max(vec3(0.),min(color*color,vec3(.52))+peak/(1.+peak*2.)));
+      }
+      if(uFog > 0.5){
+        float haze = smoothstep(12.,uRange,dist);
+        float gray=dot(color,vec3(.22,.69,.09));
+        color=mix(color,vec3(gray),haze*.29);
+        color=mix(color,uSky,haze);
+      }
       float alpha = (vType > 29.5 && vType < 30.5) ? 0.62 : ((vType > 6.5 && vType < 7.5) ? (uWaterStyle > 1.5 ? 0.68 : mix(0.63, 0.72, uWaterStyle)) : 1.0);
       if(abs(vType - 66.0) < .5){
         float glint = fract((vWorld.x + vWorld.z - vWorld.y * .52) * .65);
@@ -2625,31 +2716,51 @@
       gl_FragColor = vec4(color, alpha);
     }
   `;
-  const voxelProgram = createProgram(voxelVS, voxelFS);
-  const loc = {
-    pos: gl.getAttribLocation(voxelProgram, 'aPosition'),
-    normal: gl.getAttribLocation(voxelProgram, 'aNormal'),
-    uv: gl.getAttribLocation(voxelProgram, 'aUv'),
-    type: gl.getAttribLocation(voxelProgram, 'aType'),
-    mvp: gl.getUniformLocation(voxelProgram, 'uMVP'),
-    cam: gl.getUniformLocation(voxelProgram, 'uCam'),
-    time: gl.getUniformLocation(voxelProgram, 'uTime'),
-    light: gl.getUniformLocation(voxelProgram, 'uLightDir'),
-    atmosphere: gl.getUniformLocation(voxelProgram, 'uAtmosphere'),
-    sky: gl.getUniformLocation(voxelProgram, 'uSky'),
-    day: gl.getUniformLocation(voxelProgram, 'uDay'),
-    fog: gl.getUniformLocation(voxelProgram, 'uFog'),
-    surface: gl.getUniformLocation(voxelProgram, 'uSurface'),
-    beacon: gl.getUniformLocation(voxelProgram, 'uBeacon'),
-    waterStyle: gl.getUniformLocation(voxelProgram, 'uWaterStyle')
-  };
-  const surfaceTile = Landscape.texture(gl);
-  const shadows = Landscape.shadows(gl,createProgram);
+  let voxelProgram, loc, blaster;
   const liveContacts = [];
-  const dynamicBuffer = gl.createBuffer();
-  const canopy = makeMesh(DropCanopy.mesh);
-  const drawCoast = IslandCoast.renderer(gl, createProgram);
-  const weather = createIslandWeather(gl, createProgram, H.roll);
+  function createGraphics() {
+    drawSky = IslandSky.renderer(gl, createProgram, makeMesh);
+    voxelProgram = createProgram(voxelVS, voxelFS);
+    loc = {
+      origin: gl.getAttribLocation(voxelProgram, 'aOrigin'),
+      delta: gl.getAttribLocation(voxelProgram, 'aDelta'),
+      quality: gl.getUniformLocation(voxelProgram, 'uQuality'),
+      range: gl.getUniformLocation(voxelProgram, 'uRange'),
+      relief: gl.getUniformLocation(voxelProgram, 'uRelief'),
+      shadow: gl.getUniformLocation(voxelProgram, 'uShadow'),
+      texel: gl.getUniformLocation(voxelProgram, 'uTexel'),
+      sunMatrix: gl.getUniformLocation(voxelProgram, 'uSunMatrix'),
+      pos: gl.getAttribLocation(voxelProgram, 'aPosition'),
+      normal: gl.getAttribLocation(voxelProgram, 'aNormal'),
+      uv: gl.getAttribLocation(voxelProgram, 'aUv'),
+      type: gl.getAttribLocation(voxelProgram, 'aType'),
+      mvp: gl.getUniformLocation(voxelProgram, 'uMVP'),
+      cam: gl.getUniformLocation(voxelProgram, 'uCam'),
+      time: gl.getUniformLocation(voxelProgram, 'uTime'),
+      light: gl.getUniformLocation(voxelProgram, 'uLightDir'),
+      atmosphere: gl.getUniformLocation(voxelProgram, 'uAtmosphere'),
+      sky: gl.getUniformLocation(voxelProgram, 'uSky'),
+      day: gl.getUniformLocation(voxelProgram, 'uDay'),
+      fog: gl.getUniformLocation(voxelProgram, 'uFog'),
+      surface: gl.getUniformLocation(voxelProgram, 'uSurface'),
+      beacon: gl.getUniformLocation(voxelProgram, 'uBeacon'),
+      waterStyle: gl.getUniformLocation(voxelProgram, 'uWaterStyle')
+    };
+    surfaceTile = Landscape.texture(gl);
+    reliefTile = IslandGraphics.relief(gl);
+    shadows = Landscape.shadows(gl,createProgram);
+    sunMap = IslandGraphics.sunMap(gl,createProgram,mat4LookAt);
+    dynamicBuffer = gl.createBuffer();
+    canopy = makeMesh(DropCanopy.mesh);
+    drawCoast = IslandCoast.renderer(gl, createProgram);
+    weather = createIslandWeather(gl, createProgram, H.roll);
+    const cube = [];
+    pushBox(cube,0,0,0,1,1,1,1);
+    boxes = IslandGraphics.instances(gl,() => makeMesh(cube),bindVoxelMesh);
+    blaster = window.createVoxelBlaster(gl, {
+      createProgram, pushBox, makeMesh, bindVoxelMesh, mat4Perspective, mat4Mul
+    });
+  }
 
   function mat4Perspective(fovy, aspect, near, far) {
     const f = 1 / Math.tan(fovy / 2);
@@ -3007,10 +3118,10 @@
     }
   }
 
-  function drawCrates(arr, time) {
+  function drawCrates(arr, time, mvp) {
     for (const box of crates) {
       const { x, y, z, tier, opened } = box;
-      if (Math.hypot(player.pos[0] - x, player.pos[2] - z) > 34) continue;
+      if (Math.hypot(player.pos[0] - x, player.pos[2] - z) > 34 || !inView(mvp,x,y,z,1.5)) continue;
       contact(liveContacts,x,y,z,.8,.64,.51);
       const color = opened ? 36 : crateColors[tier];
       const pitch = -1.93 * (1 - (1 - opened) ** 3);
@@ -3590,17 +3701,17 @@
     }
   }
   function pushBox(arr, x, y, z, w, h, d, type) {
-    const boxFaces = [
-      { n: [ 1,0,0], v: [[w,0,0],[w,h,0],[w,h,d],[w,0,d]] },
-      { n: [-1,0,0], v: [[0,0,d],[0,h,d],[0,h,0],[0,0,0]] },
-      { n: [0, 1,0], v: [[0,h,d],[w,h,d],[w,h,0],[0,h,0]] },
-      { n: [0,-1,0], v: [[0,0,0],[w,0,0],[w,0,d],[0,0,d]] },
-      { n: [0,0, 1], v: [[w,0,d],[w,h,d],[0,h,d],[0,0,d]] },
-      { n: [0,0,-1], v: [[0,0,0],[0,h,0],[w,h,0],[w,0,0]] }
-    ];
-    for (const f of boxFaces) pushFace(arr, x, y, z, f, type);
+    if (arr.instances) {
+      arr.instances.push(x,y,z,w,h,d,type);
+      return;
+    }
+    for (const f of faces) {
+      for (const i of tri) {
+        const p=f.v[i], uv=uvs[i];
+        arr.push(x+w*p[0],y+h*p[1],z+d*p[2],f.n[0],f.n[1],f.n[2],uv[0],uv[1],type);
+      }
+    }
   }
-
   function pushBoxY(arr, cx, y, cz, x0, y0, z0, w, h, d, yaw, type) {
     const c = Math.cos(yaw), s = Math.sin(yaw);
     const x1 = x0 + w, y1 = y0 + h, z1 = z0 + d;
@@ -3685,7 +3796,18 @@
   function addGroundCover(arr, contacts, x, y, z, biome, shade, stone) {
     const roll = seededHash(x * 6.83 + 4, z * 9.23 - 1);
     // Keep the lid and pickup cue visible, including on rocky ledges.
-    if (roll > .29 || crateTiles.has(pathIndex(x, z))) return;
+    if (crateTiles.has(pathIndex(x, z))) return;
+    // A few chipped flakes at ground level. They share the existing detail
+    // batch and never add blocks, collisions, or gameplay RNG calls.
+    if (roll > .29) {
+      if (roll < .325 && arr.instances) {
+        const chip = IslandTerrain.stone[biome] || BLOCK.STONE;
+        const px=x+.15+seededHash(x,z+5)*.52;
+        pushBox(arr,px,y,z+.34,.18,.047,.11,chip+shade*.5);
+        pushBox(arr,px+.17,y,z+.47,.08,.028,.07,chip+.12);
+      }
+      return;
+    }
     if (stone && roll < .083) {
       contact(contacts,x+.5,y,z+.5,.59,.53,.39);
       IslandTerrain.slab(arr, x, y, z, biome, seededHash(x - 4, z + 94), shade, pushBox);
@@ -3794,6 +3916,8 @@
   function buildChunkMesh(cx, cz) {
     if (!plantsByChunk.has(chunkKey(cx, cz))) return;
     const opaque = [], water = [], detail = [], contacts = [];
+    sunMap.invalidate();
+    if (boxes) detail.instances = [];
     const biome = currentBiome();
     const rock = IslandTerrain.stone[biome] || BLOCK.STONE;
     const x0 = cx * CHUNK_SIZE, z0 = cz * CHUNK_SIZE;
@@ -3851,6 +3975,8 @@
       contact(contacts,plant.x+.5,plant.h+1,plant.z+.5,1.16,1.11,.48);
       buildIslandPlant(plant, biome, seededHash, opaque, detail, pushBox);
     }
+    const instances = detail.instances?.length ? new Float32Array(detail.instances) : null;
+    detail.instances = null;
     // Batch the entire terminal trim once, even where its shell crosses chunks.
     if (biome === 'dustfield') {
       const plan = dustfieldPlan();
@@ -3865,12 +3991,19 @@
       }
     }
     disposeChunkMesh(ck);
-    if (!opaque.length && !water.length && !detail.length) return;
+    if (!opaque.length && !water.length && !detail.length && !instances) return;
+    const bounds = Landscape.bounds(opaque,water,detail);
+    if (instances) {
+      for(let i=0;i<instances.length;i+=7) for(let axis=0;axis<3;axis++) {
+        bounds[axis]=Math.min(bounds[axis],instances[i+axis]-.15);
+        bounds[axis+3]=Math.max(bounds[axis+3],instances[i+axis]+instances[i+axis+3]+.15);
+      }
+    }
     chunkMeshes.set(ck, {
       opaque: makeMesh(opaque), water: makeMesh(water),
       detail: detail.length ? makeMesh(detail) : null,
       contacts: new Float32Array(contacts),
-      bounds: Landscape.bounds(opaque,water,detail),
+      bounds, instances, range2:0,
       centerX: x0 + CHUNK_SIZE / 2, centerZ: z0 + CHUNK_SIZE / 2
     });
   }
@@ -5854,6 +5987,7 @@
   }
   function drawMesh(mesh) { if (!mesh || mesh.count === 0) return; bindVoxelMesh(mesh); gl.drawArrays(gl.TRIANGLES, 0, mesh.count); }
   const visibleChunks = [];
+  const nearFirst = (a,b) => a.range2-b.range2;
 
   const appendPickup = createPickupModels(pushBox);
 
@@ -5925,10 +6059,18 @@
     }
   }
 
-  function buildDynamicMesh(time) {
-    const arr = [];
+  const movingBounds = new Float32Array(6);
+  function inView(mvp,x,y,z,r) {
+    movingBounds[0]=x-r; movingBounds[1]=y-r; movingBounds[2]=z-r;
+    movingBounds[3]=x+r; movingBounds[4]=y+r; movingBounds[5]=z+r;
+    return Landscape.visible(movingBounds,mvp);
+  }
+  const movingVertices = IslandGraphics.stream();
+  function buildDynamicMesh(time, mvp) {
+    const arr = movingVertices;
+    arr.length = 0;
     liveContacts.length = 0;
-    drawCrates(arr, time);
+    drawCrates(arr, time, mvp);
     for (const orb of bileOrbs) {
       pushBox(arr, orb.x - .14, orb.y - .14, orb.z - .14, .28, .28, .28, 23);
       for (let i = 1; i <= 3; i++) {
@@ -5945,6 +6087,7 @@
       const scale = stats.scale;
       const terrain = infectedStepPose(e);
       const x = e.x, y = e.y + (terrain?.offset ?? 0), z = e.z;
+      if (!inView(mvp,x,y+scale,z,2.2*scale)) continue;
       // Rotated block-monster silhouette: it turns as it moves, so the eye face points at you.
       const yaw = e.face ?? Math.atan2(player.pos[0] - e.x, -(player.pos[2] - e.z));
       const bodyType = stats.bodyType || 10;
@@ -5985,6 +6128,7 @@
       });
     }
     for (const p of pickups) {
+      if (!inView(mvp,p.x,p.y,p.z,1.2)) continue;
       const y = p.y + Math.sin(p.bob) * .16;
       if (Math.abs(eye[0]-p.x)<25 && Math.abs(eye[2]-p.z)<25) {
         contact(liveContacts,p.x,p.y-.35,p.z,.58,.47,.38-.06*Math.sin(p.bob));
@@ -6012,6 +6156,7 @@
     }
     for (const barrel of toxicBarrels) {
       if (!barrel.live) continue;
+      if (!inView(mvp,barrel.x,barrel.y,barrel.z,1.25)) continue;
       contact(liveContacts,barrel.x,barrel.y,barrel.z,.79,.79,.52);
       pushToxicBarrel(arr,barrel);
     }
@@ -6020,7 +6165,7 @@
       pushBox(arr, p.x - s/2, p.y - s/2, p.z - s/2, s, s, s, p.type || 15);
     }
     gl.bindBuffer(gl.ARRAY_BUFFER, dynamicBuffer);
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(arr), gl.DYNAMIC_DRAW);
+    gl.bufferData(gl.ARRAY_BUFFER, arr.data.subarray(0,arr.length), gl.DYNAMIC_DRAW);
     meshes.dynamic = { buffer: dynamicBuffer, count: arr.length / 9 };
   }
 
@@ -6075,14 +6220,27 @@ function currentWaterIsDangerous() {
     const aspect = canvas.width / canvas.height;
     // Keep 60 degrees on the short axis and limit distortion on very tall phones.
     const verticalFov = Math.min(1.8, 2 * Math.atan(Math.tan(Math.PI / 6) / Math.min(1, aspect)));
-    const proj = mat4Perspective(verticalFov, aspect, 0.06, 170);
+    const tier=quality.tier;
+    const proj = mat4Perspective(verticalFov, aspect, 0.06, quality.level===3 ? 195 : 170);
     const e = renderEyePos();
     const d = renderLookDir();
     const view = mat4LookAt(e, [e[0] + d[0], e[1] + d[1], e[2] + d[2]], [0, 1, 0]);
     const mvp = mat4Mul(proj, view);
 
+    const light=[sun[0]*sign,Math.max(.19,sun[1]*sign),sun[2]*sign];
+    sunMap.update(tier.shadow,e,light,chunkMeshes);
     gl.clear(gl.DEPTH_BUFFER_BIT);
     gl.useProgram(voxelProgram);
+    gl.uniform1f(loc.quality,quality.level);
+    gl.uniform1f(loc.range,tier.range);
+    gl.uniform1f(loc.texel,sunMap.step);
+    gl.uniformMatrix4fv(loc.sunMatrix,false,sunMap.matrix);
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_2D,sunMap.texture);
+    gl.uniform1i(loc.shadow,2);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D,reliefTile);
+    gl.uniform1i(loc.relief,1);
     gl.uniformMatrix4fv(loc.mvp, false, mvp);
     gl.uniform3f(loc.cam, e[0], e[1], e[2]);
     gl.uniform1f(loc.time, time);
@@ -6101,19 +6259,26 @@ function currentWaterIsDangerous() {
     gl.disable(gl.BLEND);
     gl.depthMask(true);
     visibleChunks.length = 0;
+    const margin=CHUNK_SIZE*1.55;
+    const far2=(tier.range+margin)**2, detail2=(tier.detail+margin)**2;
     for (const chunk of chunkMeshes.values()) {
-      if (!Landscape.visible(chunk.bounds,mvp)) continue;
+      chunk.range2=(chunk.centerX-e[0])**2+(chunk.centerZ-e[2])**2;
+      if ((GAME_OPTIONS.fog && chunk.range2>far2) || !Landscape.visible(chunk.bounds,mvp)) continue;
       visibleChunks.push(chunk);
-      drawMesh(chunk.opaque);
     }
-    const detailRange = (touchMode ? 24 : 36) + CHUNK_SIZE * .71;
+    visibleChunks.sort(nearFirst);
+    gl.enable(gl.CULL_FACE);
+    for (const chunk of visibleChunks) drawMesh(chunk.opaque);
     for (const chunk of visibleChunks) {
-      const range = Math.hypot(chunk.centerX - e[0], chunk.centerZ - e[2]);
-      if (range < detailRange) drawMesh(chunk.detail);
-      if (range < 24 + CHUNK_SIZE*.71) shadows.add(chunk.contacts);
+      if (chunk.range2 < detail2) {
+        boxes?.add(chunk.instances,e,tier.detail);
+        if (chunk.range2 < (tier.detail+CHUNK_SIZE*.71)**2) drawMesh(chunk.detail);
+      }
+      if (chunk.range2 < (24+CHUNK_SIZE*.71)**2) shadows.add(chunk.contacts);
     }
-
-    buildDynamicMesh(time);
+    boxes?.draw(loc);
+    gl.disable(gl.CULL_FACE);
+    buildDynamicMesh(time,mvp);
     drawMesh(meshes.dynamic);
     if (mission.insertionActive && attempt && isGameLive()) {
       // Keep the fabric grain fixed in local space. Only the transform moves.
@@ -6133,7 +6298,7 @@ function currentWaterIsDangerous() {
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     drawCoast(meshes.ocean, mvp, e, sky, horizon, sunAngle, dayAmount, time,
-      currentBiome(), getWaterStyleForBiome(), GAME_OPTIONS.fog);
+      biome, getWaterStyleForBiome(), GAME_OPTIONS.fog,quality.level,tier.range,palette.cover);
     gl.useProgram(voxelProgram);
     gl.depthMask(false);
     // The sky renderer also uses texture unit zero.
@@ -6149,7 +6314,14 @@ function currentWaterIsDangerous() {
     }
   }
 
+  let contextLost = false;
   function loop(now) {
+    if (contextLost || document.hidden) {
+      lastFrame = now;
+      requestAnimationFrame(loop);
+      return;
+    }
+    if (locked && isGameLive() && !mission.insertionActive) quality.sample(now-lastFrame);
     const dt = Math.min(0.04, (now - lastFrame) / 1000 || 0.016);
     lastFrame = now;
     fpsAvg = fpsAvg * 0.92 + (1 / dt) * 0.08;
@@ -6541,6 +6713,8 @@ function currentWaterIsDangerous() {
     if (!event.persisted && attempt && !mission.insertionActive) finishAttempt(false, 'page_exit');
   });
   document.addEventListener('visibilitychange', () => {
+    lastFrame = performance.now();
+    quality.reset();
     if (document.hidden) {
       stopTransmission();
       clearMovementInput();
@@ -6625,11 +6799,29 @@ function currentWaterIsDangerous() {
   canvas.addEventListener('pointerup', clearLook);
   canvas.addEventListener('pointercancel', clearLook);
 
-  const blaster = window.createVoxelBlaster(gl, {
-    createProgram, pushBox, makeMesh, bindVoxelMesh, mat4Perspective, mat4Mul
-  });
-  const skinUI = createSkinUI({ dialog: skinDialog, stage: skinStage, canvas, blaster,
+  createGraphics();
+  const skinUI = createSkinUI({ dialog: skinDialog, stage: skinStage, canvas,
+    blaster: { setFinish: skin => blaster.setFinish(skin), preview: (...args) => blaster.preview(...args) },
     record: career, save: saveCareer, sound, reloadDuration: RELOAD_TIME });
+  canvas.addEventListener('webglcontextlost', event => {
+    event.preventDefault();
+    contextLost = true;
+    clearMovementInput();
+    stopTransmission();
+  });
+  canvas.addEventListener('webglcontextrestored', () => {
+    // Recreate only GPU state. Leave live actors, saves and terrain cells intact.
+    chunkMeshes.clear();
+    meshes.ocean = meshes.water = meshes.opaque = meshes.dynamic = null;
+    createGraphics();
+    gl.enable(gl.DEPTH_TEST);
+    gl.viewport(0,0,canvas.width,canvas.height);
+    rebuildMeshes();
+    skinUI.refresh();
+    lastFrame = performance.now();
+    quality.reset();
+    contextLost = false;
+  });
   initSettings();
   registerPwaHooks();
   gl.enable(gl.DEPTH_TEST);

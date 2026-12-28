@@ -34,6 +34,7 @@ const APP_SHELL = [
   './pickups.js?v=2026.12.20.6',
   './vegetation.js?v=2026.12.20.6',
   './terrain.js?v=2026.12.20.6',
+  './graphics.js?v=2026.12.20.6',
   './landscape.js?v=2026.12.20.6',
   './remnants.js?v=2026.12.20.6',
   './canopy.js?v=2026.12.20.6',

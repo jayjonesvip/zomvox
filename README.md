@@ -10,6 +10,19 @@
 
 The game runs directly in the browser with WebGL. There is no build step, package install, bundler, backend, or asset pipeline required.
 
+## Graphics quality
+
+Open **Settings → Graphics**. Auto starts conservatively on phones and lower-powered devices. During a hunt it samples sustained frame times and allows extra recovery time before raising quality. Manual choices persist locally. The HUD and touch controls stay at screen resolution.
+
+| Mode | Appearance |
+| --- | --- |
+| Low | Reduced render resolution, close scenery, vertex shading and contact shadows |
+| Medium | Surface relief, weathering, softer highlights and animated water normals |
+| High | Roughness-based sunlight, cloud reflections and a cached 1024 px local shadow map |
+| Ultra | Longer views, denser details and a 1536 px shadow map with extra filtering |
+
+The existing WebGL renderer generates its relief tile locally and reuses the sky texture over water. It falls back to ordinary meshes when instancing is unavailable and to contact shadows when shadow mapping is unavailable. See [rendering measurements](BENCHMARK.md) for test conditions, results and limitations.
+
 ## Island skies and infected
 
 The sky uses a single procedural cloud texture and each island's own palette. Weather changes the cloud cover and sunlight. Tundra has an aurora after dark. The original world cells and day cycle are preserved.
