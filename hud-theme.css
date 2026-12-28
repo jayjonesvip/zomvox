@@ -928,3 +928,11 @@ body.wounded:not(.stage-cleared) #healthStatus { display: block; }
   .exfilSignal { top: 44px; padding: 3px 6px; }
   #exfilHud:not([hidden]) ~ #rewardToast { top: calc(50% + 86px); }
 }
+
+.settingsModal .settingsCard { max-height: calc(100svh - 34px); overflow-y: auto; }
+.settingsCard .qualitySetting { justify-content: space-between; margin-bottom: 8px; padding: 5px 10px; }
+#graphicsQuality {
+  color: #bdff8b; border: 1px solid #638654; border-radius: 5px;
+  padding: 5px 9px; font: inherit; background: #11221c; min-width: 45%;
+}
+#graphicsQuality:focus-visible { outline: 2px solid #b1fa7c; }

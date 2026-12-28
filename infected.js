@@ -142,9 +142,7 @@ function infectedWalk(kind,cycle,motion,seed,forward=1,lateral=0,terrain=null) {
 
 // Two hinged leg segments meet at a forward-facing knee. Boots have
 // their own ankle pitch so the sole stays flat during ground contact.
-function infectedLeg(box,side,walk,cloth,near,mid,look) {
-  const crew = look?.outfit === 'crew';
-  const tux = look?.outfit === 'tux';
+function infectedLeg(box,side,walk,cloth,near,mid) {
   const hipX = side*.15+walk.shift, hipY = .565+walk.rise;
   const foot = walk.step(side);
   const ankle = .09+foot.lift;
@@ -155,9 +153,7 @@ function infectedLeg(box,side,walk,cloth,near,mid,look) {
     // Keep the cheaper distant silhouette clear of the floor when tilted.
     const pitch = Math.atan2(-dz,dy);
     const reach = length + (.09-.145*Math.abs(Math.sin(pitch)))/Math.cos(pitch);
-    box(kneeX,hipY-reach,0,.255,reach+.04,.29,tux ? 57 : crew ? 16 : look?.skin ?? 99,pitch,hipY,0);
-    if (look && look.outfit !== 'swimsuit')
-      box(kneeX,hipY-.23,0,.29,.26,.32,look.shorts,pitch,hipY,0);
+    box(kneeX,hipY-reach,0,.255,reach+.04,.29,99,pitch,hipY,0);
     return;
   }
   // Soften the extension limit to avoid snapping the knee straight.
@@ -168,11 +164,9 @@ function infectedLeg(box,side,walk,cloth,near,mid,look) {
   const thigh = Math.atan2(-kz,hipY-ky), shin = Math.atan2(kz-dz,ky-ankle);
   const upper = Math.hypot(hipY-ky,kz), lower = Math.hypot(ky-ankle,kz-dz);
   const shinX = (kneeX+foot.x)*.5;
-  box((hipX+kneeX)*.5,hipY-upper-.03,0,.255,upper+.078,.268,look ? (look.outfit === 'swimsuit' ? look.skin : look.shorts) : 99,thigh,hipY,0);
-  if (look && !tux && look.outfit !== 'swimsuit')
-    box((hipX+kneeX)*.5,hipY-upper,0,.27,.047,.28,16,thigh,hipY,0);
-  box(shinX,ky-lower+.01,kz,.228,lower+.028,.213,tux ? 57 : crew ? 16 : look?.skin ?? 99,shin,ky,kz);
-  if (near && !look) box(shinX,ky-.105,kz-.108,.19,.105,.036,side===1?98:cloth,shin,ky,kz);
+  box((hipX+kneeX)*.5,hipY-upper-.03,0,.255,upper+.078,.268,99,thigh,hipY,0);
+  box(shinX,ky-lower+.01,kz,.228,lower+.028,.213,99,shin,ky,kz);
+  if (near) box(shinX,ky-.105,kz-.108,.19,.105,.036,side===1?98:cloth,shin,ky,kz);
   box(foot.x,foot.lift,dz-.046,.27,.16,.39,27,foot.pitch,ankle,dz);
 }
 
@@ -184,12 +178,9 @@ function drawInfected(part, pose) {
   const brute = kind === 'brute', grey = kind === 'grey', runner = kind === 'speedy';
   const toxic = kind === 'spitter';
   const near = distance < 9, mid = distance < 22;
-  const look = pose.look;
-  const crew = look?.outfit === 'crew';
-  const tux = look?.outfit === 'tux';
-  const cloth = look ? look.top : brute ? 98 : grey ? 99 : runner ? 101 : toxic ? 47 : seed < .34 ? 96 : seed < .69 ? 97 : 100;
+  const cloth = brute ? 98 : grey ? 99 : runner ? 101 : toxic ? 47 : seed < .34 ? 96 : seed < .69 ? 97 : 100;
   const trim = brute ? 13 : grey ? 35 : runner ? 43 : toxic ? 23 : 103;
-  const dark = 99, hair = look?.hair ?? 102;
+  const dark = 99, hair = 102;
   const shoulders = brute ? .56 : .44;
   const sides = [-1,1];
 
@@ -204,24 +195,20 @@ function drawInfected(part, pose) {
   }
 
   for (const side of sides) {
-    infectedLeg(part,side,walk,cloth,near,mid,look);
+    infectedLeg(part,side,walk,cloth,near,mid);
     // Give attack cues priority over the balancing gesture.
     const balance = pose.terrain
       ? pose.terrain.raise*(side===pose.terrain.lead ? .78 : 1)*(1-warning)*(1-attack) : 0;
     const pitch = (side < 0 ? left : right) + side*.16*attack - side*walk.arm*(pose.armSwing ?? 1) + balance;
     const armX = side * shoulders;
     const width = brute ? .29 : .214;
-    box(armX,.71,-.02,width,.50,width,look && !tux ? skin : cloth,pitch,1.18,-.02);
-    if (crew || look?.outfit === 'aloha') {
-      box(armX,.91,-.02,width+.035,.31,width+.035,cloth,pitch,1.18,-.02);
-      if (mid) box(armX,.91,-.02,width+.04,.05,width+.04,16,pitch,1.18,-.02);
-    }
-    if (mid && !look) {
+    box(armX,.71,-.02,width,.50,width,cloth,pitch,1.18,-.02);
+    if (mid) {
       box(armX,.73,-.02,width+.02,.084,width+.02,runner ? trim : cloth+.26,pitch,1.18,-.02);
     }
     const y = 1.18 - .47*Math.cos(pitch), z = -.02 - .47*Math.sin(pitch);
     const forearm = pitch+bend;
-    box(armX,y-.42,z,width*.91,.45,width*.91,tux ? 57 : skin,forearm,y,z);
+    box(armX,y-.42,z,width*.91,.45,width*.91,skin,forearm,y,z);
     if (near) {
       box(armX,y-.28,z,width,.105,width,side > 0 ? 103 : skin+.28,forearm,y,z);
       box(armX-side*width*.49,y-.43,z-.02,.078,.13,.095,skin+.08,forearm,y,z);
@@ -232,56 +219,9 @@ function drawInfected(part, pose) {
       }
     }
   }
-  if (look) {
-    const suit = look.outfit === 'swimsuit';
-    const shirt = tux || crew || look.outfit === 'aloha';
-    box(0,.49,0,.68,.82,.47,skin);
-    box(0,.45,0,.7,.18,.49,suit ? cloth : look.shorts);
-    if (look.outfit !== 'trunks') {
-      box(0,.59,0,.7,shirt ? .71 : .53,.49,cloth);
-      for (const side of sides) {
-        box(side*.24,1.09,0,suit ? .095 : .16,.23,.5,cloth);
-        if (mid && !shirt) {
-          box(0,1.08,side*.25,.34,.046,.03,16);
-          box(side*.3,.64,0,.07,.39,.51,16);
-        }
-      }
-      if (tux) {
-        box(0,1.05,-.256,.3,.25,.04,16);
-        box(0,.91,-.256,.16,.15,.04,16);
-        for (const s of sides) {
-          box(s*.087,1.17,-.29,.132,.09,.055,39);
-          box(s*.19,1.06,-.27,.09,.24,.05,99);
-        }
-        box(0,1.18,-.31,.075,.07,.05,39);
-        box(.245,1.04,-.266,.12,.05,.05,16);
-        if (mid) for (const y of [.72,.84,.96]) box(0,y,-.285,.037,.037,.04,13);
-      } else if (crew && mid) {
-        for (const side of sides) {
-          box(side*.27,1.29,0,.17,.05,.4,57);
-          box(side*.27,1.3,-.12,.08,.05,.05,13);
-        }
-        box(0,.92,-.26,.075,.36,.045,57);
-        box(.18,1.06,-.26,.13,.05,.04,13);
-        box(0,.56,0,.72,.075,.52,57);
-      } else if (shirt && mid) {
-        // Hibiscus print on both panels and the back.
-        for (const face of sides) {
-          for (const [x,y] of [[-.21,.76],[.13,.87],[-.14,1.09],[.22,1.17]]) {
-            box(x,y-.03,face*.253,.17,.06,.023,16);
-            box(x,y-.085,face*.254,.06,.17,.023,16);
-            box(x,y-.025,face*.271,.05,.05,.021,13);
-          }
-        }
-        box(0,.6,-.25,.03,.69,.025,57);
-      }
-    }
-    if (mid && !suit && !crew && !tux) box(0,.56,0,.71,.045,.505,16);
-  } else {
-    box(0,.5,0,.68,.81,.47,cloth);
-    box(0,.49,0,.7,.116,.49,dark);
-  }
-  if (mid && !look) {
+  box(0,.5,0,.68,.81,.47,cloth);
+  box(0,.49,0,.7,.116,.49,dark);
+  if (mid) {
     box(0,.51,-.258,.148,.082,.065,103);
     box(0,.81,-.239,.21,.43,.04,cloth+.38);
     for (const side of sides) {
@@ -337,17 +277,7 @@ function drawInfected(part, pose) {
     }
   }
 
-  if (crew) {
-    // White peaked cap with a navy band, visor and brass badge.
-    head(0,1.87,0,.85,.12,.73,57);
-    head(0,1.96,0,.93,.15,.79,16);
-    head(0,1.86,-.43,.8,.06,.24,57);
-    if (mid) head(0,1.91,-.4,.12,.13,.04,13);
-  } else if (look && seed < .34) {
-    head(0,1.89,.03,.86,.15,.75,hair);
-    head(0,1.4,.34,.84,.56,.14,hair);
-    for (const side of sides) head(side*.4,1.45,.04,.11,.5,.5,hair);
-  } else if (brute) {
+  if (brute) {
     head(0,1.782,0,.914,.196,.79,98);
     head(0,1.91,0,.73,.143,.64,dark);
     for (const s of sides) {

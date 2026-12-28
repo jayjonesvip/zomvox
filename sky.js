@@ -79,7 +79,10 @@ const IslandSky = (() => {
       }
       void main() {
         vec3 ray = normalize(vRay);
-        vec3 color = mix(uHorizon,uSky,smoothstep(-.04,.64,ray.y));
+        // A narrow, bright air layer along the horizon, deepening overhead.
+        float altitude=clamp(ray.y,0.,1.);
+        vec3 zenith=uSky*mix(vec3(1.),vec3(.76,.86,.97),altitude*uDay);
+        vec3 color=mix(uHorizon,zenith,1.-exp(-3.7*altitude));
         float night = 1. - smoothstep(.02,.34,uDay);
         bool moon = uSun.y < -.08;
         vec3 body = normalize(moon ? -uSun : uSun);
@@ -87,6 +90,8 @@ const IslandSky = (() => {
         float haze = pow(align,7.);
         vec3 glow = moon ? vec3(.24,.45,.86) : mix(vec3(1.,.87,.58),vec3(1.,.45,.13),uDusk);
         color += glow * (.21*haze + .45*pow(align,88.) + .32*pow(align,390.)) * (1.-.53*uStorm);
+        float mist=(1.-smoothstep(.0,.29,altitude))*haze;
+        color+=glow*mist*.18*uDay*(1.-uStorm);
         if (night > .01 && ray.y > .015) {
           float star = hash(floor(ray*285.));
           color += night * smoothstep(.02,.29,ray.y) * step(.997,star)
@@ -121,6 +126,8 @@ const IslandSky = (() => {
           vec3 crest = mix(vec3(.23,.34,.52),vec3(1.,.99,.95),uDay);
           crest = mix(crest,vec3(1.,.68,.4),uDusk);
           vec3 cloud = mix(base,crest,rim);
+          cloud*=1.-.095*smoothstep(.04,.21,bank)*(1.-rim);
+          cloud+=glow*.14*haze*smoothstep(.56,.98,rim);
           cloud += glow * haze * (.24+.46*(1.-smoothstep(.0,.052,bank)));
           cloud = mix(cloud,uHorizon*.78,uStorm*.47);
           float fade = smoothstep(.008,.17,ray.y);
